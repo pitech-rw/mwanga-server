@@ -224,15 +224,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     PERMISSIONS.stations.read,
   ],
 
-  /** Fleet proprietor portal: own owner record, wallet, bikes, and riders in fleet */
+  /** Fleet proprietor portal: fleet wallet, bikes, fleet riders (scoped in services). */
   owner: [
     PERMISSIONS.owners.read,
     PERMISSIONS.bikes.read,
-    PERMISSIONS.swaps.read,
     PERMISSIONS.wallets.read,
-    PERMISSIONS.users.read,
-    PERMISSIONS.stations.read,
-    PERMISSIONS.cards.read,
+    PERMISSIONS.riders.read,
   ],
 
   /** Read-only dashboard / audit */

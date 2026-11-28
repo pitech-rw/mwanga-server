@@ -36,6 +36,36 @@ export class UsersService {
 
   /** Rider + fleet owner directory (`riders:read`). */
   async findRidersForAgent(ctx: ReadScopeContext): Promise<Record<string, unknown>[]> {
+    if (ctx.user.type === 'owner' && !isUnrestrictedRead(ctx)) {
+      const fleetOwnerId = await resolveFleetOwnerId(
+        this.prisma,
+        ctx.user.sub,
+        'owner',
+      );
+      const riders = await this.prisma.db.orm.public.User.include('role')
+        .include('riderWallet')
+        .include('fleetOwner')
+        .where({ type: 'rider', ownerId: fleetOwnerId, isActive: true, ...VISIBLE_USER_WHERE })
+        .orderBy((user) => user.createdAt.desc())
+        .all();
+
+      const riderRows = riders.map((user) => ({
+        ...presentSafeUser(user),
+        directoryKind: 'rider' as const,
+      }));
+
+      const label = (row: Record<string, unknown>) => {
+        const first = typeof row.firstName === 'string' ? row.firstName : '';
+        const last = typeof row.lastName === 'string' ? row.lastName : '';
+        const name = [first, last].filter(Boolean).join(' ').trim();
+        return name || (typeof row.username === 'string' ? row.username : '');
+      };
+
+      return [...riderRows].sort((a, b) =>
+        label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }),
+      );
+    }
+
     const [riders, owners] = await Promise.all([
       this.prisma.db.orm.public.User.include('role')
         .include('riderWallet')

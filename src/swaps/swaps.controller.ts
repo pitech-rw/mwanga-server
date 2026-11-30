@@ -7,11 +7,16 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import {
   ApiBearerAuth,
   ApiBadRequestResponse,
   ApiBody,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -40,6 +45,11 @@ const swapCompleteActions = [
   'cancelled',
 ] as const;
 
+const swapPhotoUploadInterceptor = FileInterceptor('file', {
+  storage: memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Swaps')
 @Controller('swaps')
@@ -58,7 +68,7 @@ export class SwapsController {
   @ApiOperation({
     summary: 'Start a swap by assigning a battery at a station',
     description:
-      'Creates a swap transaction and assigns an available battery for the rider, bike, and station. When the bike still has a pack mounted, confirm the return with **`GET /batteries/serial/:serial`** first, then send **`incomingBatterySerialNumber`** matching that serial.',
+      'Pick an outgoing pack from **`GET /stations/:id/available-batteries`**, confirm the return with **`GET /batteries/serial/:serial`**, then assign with **`incomingBatterySerialNumber`** and **`outgoingBatterySerialNumber`**. Upload **`POST /swaps/:id/battery-percentage`** before **`complete/*`** (`collected`, `installed`, `completed`).',
   })
   @ApiCreatedResponse({ description: 'Swap started with battery assignment' })
   @ApiBadRequestResponse({ description: 'Validation or business rule failure' })
@@ -67,12 +77,41 @@ export class SwapsController {
     return this.assignmentService.assignBattery(assignBatteryDto);
   }
 
+  @Post(':id/battery-percentage')
+  @RequirePermissions(PERMISSIONS.swaps.operate)
+  @UseInterceptors(swapPhotoUploadInterceptor)
+  @ApiOperation({
+    summary: 'Upload battery percentage verification photo for a swap',
+    description:
+      'Required after assign and before **`collected`**, **`installed`**, or **`completed`**. Multipart field name: `file`.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Swap transaction ID' })
+  @ApiOkResponse({ description: 'Swap with updated verification photo URL' })
+  @ApiNotFoundResponse({ description: 'Swap not found' })
+  @ApiBadRequestResponse({ description: 'Missing file, invalid swap state, or validation error' })
+  uploadBatteryPercentagePhoto(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.assignmentService.uploadBatteryPercentagePhoto(id, file);
+  }
+
   @Post(':id/complete/:action')
   @RequirePermissions(PERMISSIONS.swaps.operate)
   @ApiOperation({
     summary: 'Advance or finalize a swap workflow step',
     description:
-      'Updates swap status for the given action (e.g. collected, installed, completed, failed, cancelled).',
+      'Updates swap status for the given action (e.g. collected, installed, completed, failed, cancelled). `collected`, `installed`, and `completed` require **`POST /swaps/:id/battery-percentage`** first.',
   })
   @ApiParam({ name: 'id', type: Number, description: 'Swap transaction ID' })
   @ApiParam({

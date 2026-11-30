@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
-import { FleetCodes, SwapsCodes } from '../errors/codes.js';
+import { FleetCodes, SwapsCodes, UploadsCodes } from '../errors/codes.js';
 import { asNumeric } from '../prisma/errors.js';
 import type { SwapStatus } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
@@ -14,6 +14,7 @@ import { requireSwapOperator } from './require-swap-operator.js';
 import { requireSwapper } from './require-swapper.js';
 import { statusTimestampsForTransition } from './swap-status-timestamps.js';
 import type { CompleteSwapDto } from './complete-swap.dto.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 
 type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
 
@@ -29,6 +30,7 @@ export class AssignmentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
+    private readonly uploadsService: UploadsService,
   ) {}
 
   private swapQuery() {
@@ -40,6 +42,12 @@ export class AssignmentService {
       .include('oldBattery')
       .include('newBattery')
       .include('readings');
+  }
+
+  private assertVerificationPhotoPresent(photoUrl: string | null | undefined): void {
+    if (!photoUrl?.trim()) {
+      apiBadRequest(SwapsCodes.verificationPhotoRequired);
+    }
   }
 
   /** Ensures scanned serial is the pack currently on the bike (assign guard). */
@@ -70,6 +78,14 @@ export class AssignmentService {
     }
   }
 
+  private normalizeSerial(serial: string | undefined, code: (typeof SwapsCodes)[keyof typeof SwapsCodes]): string {
+    const normalized = serial?.trim() ?? '';
+    if (normalized === '') {
+      apiBadRequest(code);
+    }
+    return normalized;
+  }
+
   async assignBattery(dto: AssignBatteryDto) {
     await requireSwapper(this.prisma, dto.swapperId);
 
@@ -89,13 +105,24 @@ export class AssignmentService {
       throw new NotFoundException(`Station with id ${dto.stationId} not found`);
     }
 
-    if (bike.currentBatteryId != null) {
-      const serial = dto.incomingBatterySerialNumber?.trim();
-      if (!serial) {
-        apiBadRequest(SwapsCodes.incomingSerialRequiredWhenMounted);
-      }
-      await this.assertIncomingSerialMatchesBike(dto.bikeId, serial);
+    if (bike.currentBatteryId == null) {
+      apiBadRequest(SwapsCodes.bikeNoMountedPack);
     }
+
+    const incomingSerial = this.normalizeSerial(
+      dto.incomingBatterySerialNumber,
+      SwapsCodes.incomingSerialRequired,
+    );
+    const outgoingSerial = this.normalizeSerial(
+      dto.outgoingBatterySerialNumber,
+      SwapsCodes.outgoingSerialRequired,
+    );
+
+    if (incomingSerial.toLowerCase() === outgoingSerial.toLowerCase()) {
+      apiBadRequest(SwapsCodes.outgoingIncomingSame);
+    }
+
+    await this.assertIncomingSerialMatchesBike(dto.bikeId, incomingSerial);
 
     if (bike.userId !== rider.id) {
       apiBadRequest(SwapsCodes.userNotOnBike);
@@ -114,18 +141,27 @@ export class AssignmentService {
     const availableBattery = await this.prisma.db.orm.public.Battery.where({
       stationId: dto.stationId,
       status: 'available',
-    })
-      .orderBy([(battery) => battery.updatedAt.asc(), (battery) => battery.id.asc()])
-      .first();
+      serialNumber: outgoingSerial,
+    }).first();
 
     if (!availableBattery) {
-      apiBadRequest(SwapsCodes.noBatteryAtStation);
+      apiBadRequest(SwapsCodes.batteryNotAvailableAtStation);
     }
 
     const assignedAt = new Date();
-  const { wallet: fleetWallet } = await resolveWalletForBikeOwner(this.prisma, bike.id);
+    const { wallet: fleetWallet } = await resolveWalletForBikeOwner(this.prisma, bike.id);
 
     const swap = await this.prisma.db.transaction(async (tx) => {
+      const reserved = await tx.orm.public.Battery.where({
+        id: availableBattery.id,
+        stationId: dto.stationId,
+        status: 'available',
+      }).first();
+
+      if (!reserved) {
+        apiBadRequest(SwapsCodes.batteryNotAvailableAtStation);
+      }
+
       const created = await tx.orm.public.SwapTransaction.include('user')
         .include('bike')
         .include('station')
@@ -146,16 +182,24 @@ export class AssignmentService {
           fee: asNumeric(dto.fee ?? 0),
           walletBalanceAfter: asNumeric(fleetWallet.balance),
           notes: dto.notes ?? 'Battery assigned by system',
+          batteryPercentagePhotoUrl: '',
           ...statusTimestampsForTransition('assigned', assignedAt),
         });
 
       await recordBatteryReading(tx, created.id, bike.currentBatteryId, 'in');
       await recordBatteryReading(tx, created.id, availableBattery.id, 'out');
 
-      await tx.orm.public.Battery.where({ id: availableBattery.id }).update({
+      const updatedBattery = await tx.orm.public.Battery.where({
+        id: availableBattery.id,
+        status: 'available',
+      }).update({
         status: 'offline',
         stationId: dto.stationId,
       });
+
+      if (!updatedBattery) {
+        apiBadRequest(SwapsCodes.batteryNotAvailableAtStation);
+      }
 
       await tx.orm.public.AuditLog.create({
         swapTransactionId: created.id,
@@ -201,6 +245,47 @@ export class AssignmentService {
     };
   }
 
+  async uploadBatteryPercentagePhoto(swapId: number, file: Express.Multer.File | undefined) {
+    if (!file) {
+      apiBadRequest(UploadsCodes.photoRequired);
+    }
+
+    const loaded = await this.swapQuery().where({ id: swapId }).first();
+
+    if (!loaded) {
+      throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
+    }
+
+    if (loaded.status !== 'assigned') {
+      apiBadRequest(SwapsCodes.swapPhotoInvalidState);
+    }
+
+    const { path } = await this.uploadsService.saveSwapVerificationPhoto(file);
+
+    const previous = loaded.batteryPercentagePhotoUrl;
+
+    const updated = await this.swapQuery().where({ id: swapId }).update({
+      batteryPercentagePhotoUrl: path,
+    });
+
+    if (!updated) {
+      throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
+    }
+
+    this.uploadsService.replaceStoredImageUrl(previous, path);
+
+    await this.prisma.db.orm.public.AuditLog.create({
+      swapTransactionId: swapId,
+      entityType: 'swap',
+      entityId: swapId,
+      actor: 'system',
+      action: 'battery_percentage_photo_uploaded',
+      details: `Verification photo stored for swap ${swapId}`,
+    });
+
+    return updated;
+  }
+
   async completeSwap(
     swapId: number,
     action: 'collected' | 'installed' | 'completed' | 'failed' | 'cancelled',
@@ -210,6 +295,10 @@ export class AssignmentService {
 
     if (!loaded) {
       throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
+    }
+
+  if (action === 'collected' || action === 'installed' || action === 'completed') {
+      this.assertVerificationPhotoPresent(loaded.batteryPercentagePhotoUrl);
     }
 
     const nextStatus: SwapStatus =

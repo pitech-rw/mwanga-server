@@ -108,6 +108,7 @@ export const MANAGED_OBJECT_PREFIXES = [
   'profile-photos',
   'bike-photos',
   'violation-photos',
+  'swap-verification-photos',
 ] as const;
 
 export type ImageObjectPrefix = (typeof MANAGED_OBJECT_PREFIXES)[number];

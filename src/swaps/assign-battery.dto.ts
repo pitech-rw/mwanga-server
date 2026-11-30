@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import { IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 
 export class AssignBatteryDto {
@@ -24,16 +24,25 @@ export class AssignBatteryDto {
   @MaxLength(500)
   notes?: string;
 
-  /** Required when the bike still has a mounted battery (same serial as `GET /batteries/serial/:serial`). */
-  @ApiPropertyOptional({
+  @ApiProperty({
     description:
-      'Scanned serial of the incoming pack. Required when the bike has `currentBatteryId`; must match the pack returned from **GET /batteries/serial/:serial** and the bike’s current battery.',
+      'Scanned serial of the pack on the bike. Confirm with **GET /batteries/serial/:serial**; must match the bike’s current battery.',
     example: 'BAT-1042',
     maxLength: 200,
   })
-  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(200)
-  incomingBatterySerialNumber?: string;
+  incomingBatterySerialNumber: string;
+
+  @ApiProperty({
+    description:
+      'Serial of the shelf pack chosen from **GET /stations/:id/available-batteries** (must be `available` at this station).',
+    example: 'BAT-2001',
+    maxLength: 200,
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  outgoingBatterySerialNumber: string;
 }

@@ -3878,6 +3878,13 @@
                   }
                 }
               },
+              "batteryPercentagePhotoUrl": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "bikeId": {
                 "nullable": false,
                 "type": {
@@ -4260,6 +4267,9 @@
               "fields": {
                 "assignedAt": {
                   "column": "assignedAt"
+                },
+                "batteryPercentagePhotoUrl": {
+                  "column": "batteryPercentagePhotoUrl"
                 },
                 "bikeId": {
                   "column": "bikeId"
@@ -8234,6 +8244,15 @@
                     "precision": 3
                   }
                 },
+                "batteryPercentagePhotoUrl": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": ""
+                  },
+                  "nullable": false
+                },
                 "bikeId": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -9379,7 +9398,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "687828f38c41b25f5f6b2a6ab34940aaa7a240978f4c4b5e9af0fd43a9cc3f4a"
+    "storageHash": "47fbed6280cce521a55ff31628e00e5c780b15f03cd679c33f41be126120e23b"
   },
   "execution": {
     "executionHash": "9239c308c12c5f3fc1311909d11af172bdc69990cfe831ab83eea6863386ad7b",

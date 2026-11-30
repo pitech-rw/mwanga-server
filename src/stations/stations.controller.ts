@@ -53,6 +53,23 @@ export class StationsController {
     return this.stationsService.previewNextCode(this.readCtx(user));
   }
 
+  @Get(':id/available-batteries')
+  @RequirePermissions(PERMISSIONS.swaps.operate)
+  @ApiOperation({
+    summary: 'List available batteries at a station',
+    description:
+      'Packs on the shelf with status **available**, for swap assignment. Use **POST /swaps/assign** with `outgoingBatterySerialNumber` after the rider picks one.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Station ID' })
+  @ApiOkResponse({ description: 'Available batteries at this station' })
+  @ApiNotFoundResponse({ description: 'Station not found' })
+  findAvailableBatteries(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.stationsService.findAvailableBatteries(id, this.readCtx(user));
+  }
+
   @Get(':id')
   @RequirePermissions(PERMISSIONS.stations.read)
   @ApiOperation({ summary: 'Get station by ID' })

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'687828f38c41b25f5f6b2a6ab34940aaa7a240978f4c4b5e9af0fd43a9cc3f4a'>;
+  StorageHashBase<'47fbed6280cce521a55ff31628e00e5c780b15f03cd679c33f41be126120e23b'>;
 export type ExecutionHash =
   ExecutionHashBase<'9239c308c12c5f3fc1311909d11af172bdc69990cfe831ab83eea6863386ad7b'>;
 export type ProfileHash =
@@ -893,6 +893,7 @@ export namespace Models {
   };
   export type public_SwapTransaction = {
     assignedAt: FieldOutputTypes['public']['SwapTransaction']['assignedAt'];
+    batteryPercentagePhotoUrl: FieldOutputTypes['public']['SwapTransaction']['batteryPercentagePhotoUrl'];
     bikeId: FieldOutputTypes['public']['SwapTransaction']['bikeId'];
     cancelledAt: FieldOutputTypes['public']['SwapTransaction']['cancelledAt'];
     cardId: FieldOutputTypes['public']['SwapTransaction']['cardId'];
@@ -3382,6 +3383,16 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: true;
                   readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly batteryPercentagePhotoUrl: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
                   readonly many: false;
                 };
                 readonly bikeId: {
@@ -6462,6 +6473,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly batteryPercentagePhotoUrl: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly bikeId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -6720,6 +6735,9 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly assignedAt: { readonly column: 'assignedAt' };
+                readonly batteryPercentagePhotoUrl: {
+                  readonly column: 'batteryPercentagePhotoUrl';
+                };
                 readonly bikeId: { readonly column: 'bikeId' };
                 readonly cancelledAt: { readonly column: 'cancelledAt' };
                 readonly cardId: { readonly column: 'cardId' };

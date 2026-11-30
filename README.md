@@ -168,6 +168,14 @@ curl -s -X POST http://localhost:3005/incidents/1/mark-damaged \
 
 Optional photo: `POST /uploads/incident-photo` (multipart, `incidents:write`).
 
+## Swap operator flow (app)
+
+1. `GET /batteries/serial/:serial` — confirm incoming pack on the bike.
+2. `GET /stations/:stationId/available-batteries` — list shelf packs (`swaps:operate`).
+3. `POST /swaps/assign` — body: rider/bike/station/swapper ids plus `incomingBatterySerialNumber` and `outgoingBatterySerialNumber`.
+4. After physical install: `POST /swaps/:id/battery-percentage` (multipart `file`, `swaps:operate`).
+5. `POST /swaps/:id/complete/collected`, then `installed`, then `completed` — blocked until step 4; `failed` / `cancelled` do not require a photo.
+
 ## Quick post-migrate check
 
 npm run db:verify  

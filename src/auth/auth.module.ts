@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import type { StringValue } from 'ms';
 import { PassportModule } from '@nestjs/passport';
 import { MailModule } from '../mail/mail.module.js';
+import { UploadsModule } from '../uploads/uploads.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { ErasureModule } from '../erasure/erasure.module.js';
 import { AuthController } from './auth.controller.js';
@@ -16,6 +17,7 @@ import { PermissionsService } from './permissions.service.js';
   imports: [
     UsersModule,
     ErasureModule,
+    UploadsModule,
     MailModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({

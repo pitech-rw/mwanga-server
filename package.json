@@ -34,6 +34,7 @@
     "align:user-types": "NODE_ENV=development tsx scripts/align-user-types.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1181.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.0.1",
     "@nestjs/core": "^12.0.1",
@@ -50,9 +51,9 @@
     "nodemailer": "^10.6.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
+    "prisma": "^8.0.0-rc.25",
     "reflect-metadata": "^0.2.2",
     "resend": "^4.8.0",
-    "prisma": "^8.0.0-rc.25",
     "rxjs": "^7.8.1"
   },
   "devDependencies": {

@@ -7,11 +7,15 @@ import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { Violation, ViolationSeverity, ViolationStatus } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { CreateViolationDto } from './create-violation.dto.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateViolationDto } from './update-violation.dto.js';
 
 @Injectable()
 export class ViolationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   private violationQuery() {
     return this.prisma.db.orm.public.Violation.include('reporter')
@@ -122,7 +126,8 @@ export class ViolationsService {
   }
 
   async update(id: number, data: UpdateViolationDto, ctx: ReadScopeContext) {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
+    const previousImage = existing.image;
 
     if (data.reporterId !== undefined) {
       await this.assertUserExists(data.reporterId, 'Reporter');
@@ -160,6 +165,10 @@ export class ViolationsService {
         throw new NotFoundException(`Violation with id ${id} not found`);
       }
 
+      if (data.image !== undefined) {
+        this.uploadsService.replaceStoredImageUrl(previousImage, data.image);
+      }
+
       return violation;
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -171,13 +180,15 @@ export class ViolationsService {
   }
 
   async remove(id: number, ctx: ReadScopeContext) {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
 
     const violation = await this.prisma.db.orm.public.Violation.where({ id }).delete();
 
     if (!violation) {
       throw new NotFoundException(`Violation with id ${id} not found`);
     }
+
+    this.uploadsService.deleteStoredImageUrlBestEffort(existing.image);
 
     return violation;
   }

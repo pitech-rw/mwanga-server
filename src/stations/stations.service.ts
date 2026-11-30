@@ -8,13 +8,17 @@ import type { Station } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { CreateStationDto } from './create-station.dto.js';
 import { formatStationCode, nextStationSequenceFromCodes } from './station-code.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateStationDto } from './update-station.dto.js';
 
 const CREATE_CODE_MAX_ATTEMPTS = 5;
 
 @Injectable()
 export class StationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   private stationListQuery() {
     return this.prisma.db.orm.public.Station.include('operators');
@@ -101,7 +105,8 @@ export class StationsService {
   }
 
   async update(id: number, data: UpdateStationDto, ctx: ReadScopeContext): Promise<Station> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
+    const previousPhoto = existing.photo;
 
     try {
       const station = await this.prisma.db.orm.public.Station.where({ id }).update(
@@ -121,6 +126,10 @@ export class StationsService {
         throw new NotFoundException(`Station with id ${id} not found`);
       }
 
+      if (data.photo !== undefined) {
+        this.uploadsService.replaceStoredImageUrl(previousPhoto, data.photo);
+      }
+
       return station;
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -132,13 +141,15 @@ export class StationsService {
   }
 
   async remove(id: number, ctx: ReadScopeContext): Promise<Station> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
 
     const station = await this.prisma.db.orm.public.Station.where({ id }).delete();
 
     if (!station) {
       throw new NotFoundException(`Station with id ${id} not found`);
     }
+
+    this.uploadsService.deleteStoredImageUrlBestEffort(existing.photo);
 
     return station;
   }

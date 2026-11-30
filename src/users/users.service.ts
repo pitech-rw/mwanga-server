@@ -21,11 +21,15 @@ import { PrismaService } from '../prisma.service.js';
 import { assertUserActiveForAssignment } from './assert-user-active.js';
 import { CreateUserDto } from './create-user.dto.js';
 import { resolveSwapperStationId } from './swapper-station-assignment.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateUserDto } from './update-user.dto.js';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   private userQuery() {
     return this.prisma.db.orm.public.User.include('role')
@@ -450,6 +454,10 @@ export class UsersService {
 
       if (!user) {
         throw new NotFoundException(`User with id ${id} not found`);
+      }
+
+      if (data.image !== undefined) {
+        this.uploadsService.replaceStoredImageUrl(existing.image, data.image);
       }
 
       return presentSafeUser(user);

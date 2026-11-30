@@ -10,7 +10,9 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBadRequestResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -25,6 +27,7 @@ import { RequirePermissions } from '../auth/require-permissions.decorator.js';
 import type { Station } from '../prisma/types.js';
 import { CreateStationDto } from './create-station.dto.js';
 import { UpdateStationDto } from './update-station.dto.js';
+import { StationAvailableBatteryDto } from './station-available-battery.dto.js';
 import { StationsService } from './stations.service.js';
 
 @ApiBearerAuth('JWT-auth')
@@ -51,6 +54,29 @@ export class StationsController {
   @ApiOkResponse({ description: 'Next station code (assigned again on create)' })
   previewNextCode(@CurrentUser() user: AuthenticatedUser): Promise<{ code: string }> {
     return this.stationsService.previewNextCode(this.readCtx(user));
+  }
+
+  @Get(':id/available-batteries')
+  @RequirePermissions(PERMISSIONS.swaps.operate)
+  @ApiOperation({
+    summary: 'List available batteries at a station',
+    description:
+      'Packs on the shelf with status **available**, for swap assignment. Use **POST /swaps/assign** with `outgoingBatterySerialNumber` after the rider picks one.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Station ID' })
+  @ApiOkResponse({
+    description: 'Available batteries at this station',
+    type: StationAvailableBatteryDto,
+    isArray: true,
+  })
+  @ApiNotFoundResponse({ description: 'Station not found or not visible to caller' })
+  @ApiForbiddenResponse({ description: 'Insufficient scope for this station' })
+  @ApiBadRequestResponse({ description: 'Validation failure' })
+  findAvailableBatteries(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.stationsService.findAvailableBatteries(id, this.readCtx(user));
   }
 
   @Get(':id')

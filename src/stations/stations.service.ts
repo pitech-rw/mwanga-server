@@ -13,6 +13,15 @@ import { UpdateStationDto } from './update-station.dto.js';
 
 const CREATE_CODE_MAX_ATTEMPTS = 5;
 
+export type StationAvailableBattery = {
+  id: number;
+  serialNumber: string;
+  soc: number;
+  soh: number | null;
+  voltage: number | null;
+  cycleCount: number | null;
+};
+
 @Injectable()
 export class StationsService {
   constructor(
@@ -44,6 +53,29 @@ export class StationsService {
     }
 
     return ordered.where({ id: filter.stationId }).all();
+  }
+
+  async findAvailableBatteries(
+    stationId: number,
+    ctx: ReadScopeContext,
+  ): Promise<StationAvailableBattery[]> {
+    await this.findOne(stationId, ctx);
+
+    const rows = await this.prisma.db.orm.public.Battery.where({
+      stationId,
+      status: 'available',
+    })
+      .orderBy([(battery) => battery.updatedAt.asc(), (battery) => battery.id.asc()])
+      .all();
+
+    return rows.map((battery) => ({
+      id: battery.id,
+      serialNumber: battery.serialNumber,
+      soc: battery.soc,
+      soh: battery.soh,
+      voltage: battery.voltage,
+      cycleCount: battery.cycleCount,
+    }));
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<Station> {

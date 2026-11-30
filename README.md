@@ -168,6 +168,14 @@ curl -s -X POST http://localhost:3005/incidents/1/mark-damaged \
 
 Optional photo: `POST /uploads/incident-photo` (multipart, `incidents:write`).
 
+## Swap operator flow (app)
+
+1. `GET /batteries/serial/:serial` — confirm incoming pack on the bike.
+2. `GET /stations/:stationId/available-batteries` — list shelf packs (`swaps:operate`).
+3. `POST /swaps/assign` — body: rider/bike/station/swapper ids plus `incomingBatterySerialNumber` and `outgoingBatterySerialNumber`. Server quotes a fee from `SWAP_FULL_BATTERY_FEE` and pack SOCs (incoming must be ≤ `SWAP_MAX_INCOMING_SOC`, default 20); response includes `assignment.feeQuote`. Fee is stored on the swap; **no wallet debit yet**.
+4. After physical install: `POST /swaps/:id/battery-percentage` (multipart `file`, `swaps:operate`).
+5. `POST /swaps/:id/complete/collected`, then `installed`, then `completed` — blocked until step 4; on **`completed`**, the quoted fee is debited from the **rider personal wallet** (`Wallet.userId`). `failed` / `cancelled` do not require a photo or capture payment.
+
 ## Quick post-migrate check
 
 npm run db:verify  

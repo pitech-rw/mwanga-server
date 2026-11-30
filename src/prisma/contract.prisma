@@ -421,6 +421,7 @@ model SwapTransaction {
   walletBalanceAfter Numeric(10, 2)       @default(0)
   paymentReference  String?
   notes             String?
+  batteryPercentagePhotoUrl String @default("")
   assignedAt        DateTime?
   collectedAt       DateTime?
   installedAt       DateTime?

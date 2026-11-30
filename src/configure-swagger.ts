@@ -19,16 +19,23 @@ export function configureSwagger(app: INestApplication) {
     .addTag('Auth', 'Sign in, current profile (GET/PATCH /auth/me), and password reset')
     .addTag(
       'Batteries',
-      'Battery inventory. **GET /batteries/serial/:serial** resolves a pack by barcode before **POST /swaps/assign**.',
+      'Battery inventory. **GET /batteries/serial/:serial** resolves a pack by barcode; use for incoming pack confirmation before **POST /swaps/assign**.',
     )
     .addTag('Bikes')
     .addTag('Owners', 'Fleet buyers — wallet, bikes, and riders')
     .addTag('Cards', 'NFC cards')
     .addTag('Roles')
-    .addTag('Stations')
+    .addTag(
+      'Stations',
+      'Swap stations. **GET /stations/:id/available-batteries** lists shelf packs for the operator assign flow.',
+    )
     .addTag(
       'Swaps',
-      'Swap transactions and station assignment workflow (**POST /swaps/assign**, complete steps). Confirm incoming packs with **GET /batteries/serial/:serial** first.',
+      [
+        'Operator swap flow: serial lookup → available batteries → **POST /swaps/assign** (SOC fee quote)',
+        '→ **POST /swaps/:id/battery-percentage** → complete steps.',
+        'Fee env: **SWAP_FULL_BATTERY_FEE**, **SWAP_MAX_INCOMING_SOC** (see server README).',
+      ].join(' '),
     )
     .addTag('Users')
     .addTag('Wallets')

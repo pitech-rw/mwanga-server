@@ -54,6 +54,10 @@ export class UploadsService implements OnModuleInit {
     return this.saveImage(file, 'violation-photos');
   }
 
+  async saveSwapVerificationPhoto(file: Express.Multer.File): Promise<{ path: string }> {
+    return this.saveImage(file, 'swap-verification-photos');
+  }
+
   async saveImage(file: Express.Multer.File, prefix: ImageObjectPrefix): Promise<{ path: string }> {
     const { buffer, mime, safeExt } = this.validateImageFile(file);
     const filename = `${randomUUID()}${safeExt === '.jpeg' ? '.jpg' : safeExt}`;

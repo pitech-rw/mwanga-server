@@ -42,6 +42,47 @@ export type SwapFeeQuote = {
   fee: number;
 };
 
+export type SwapFeeQuoteAtAssign = {
+  fullBatteryFee: number;
+  incomingSoc: number;
+  incomingValue: number;
+  fee: 0;
+  feeFinalized: false;
+};
+
+export function calculateSwapFeeAtAssign(
+  incomingSoc: number,
+  fullBatteryFee?: number,
+): SwapFeeQuoteAtAssign {
+  const rate = fullBatteryFee ?? getSwapFullBatteryFee();
+
+  if (!Number.isFinite(incomingSoc) || incomingSoc < 0 || incomingSoc > 100) {
+    apiBadRequest(SwapsCodes.swapFeeQuoteInvalid);
+  }
+
+  return {
+    fullBatteryFee: rate,
+    incomingSoc,
+    incomingValue: socValue(incomingSoc, rate),
+    fee: 0,
+    feeFinalized: false,
+  };
+}
+
+export function parseOperatorSocPercent(
+  raw: unknown,
+  invalidCode: (typeof SwapsCodes)[keyof typeof SwapsCodes] = SwapsCodes.swapFeeQuoteInvalid,
+): number {
+  if (raw === undefined || raw === null || raw === '') {
+    apiBadRequest(SwapsCodes.outgoingSocRequired);
+  }
+  const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim()) : Number.NaN;
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+    apiBadRequest(invalidCode);
+  }
+  return parsed;
+}
+
 export function calculateSwapFeeFromSoc(
   incomingSoc: number,
   outgoingSoc: number,

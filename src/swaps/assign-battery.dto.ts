@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class AssignBatteryDto {
   @ApiProperty({ description: 'Station operator performing the swap', example: 3 })
@@ -46,4 +46,16 @@ export class AssignBatteryDto {
   @MinLength(1)
   @MaxLength(200)
   outgoingBatterySerialNumber: string;
+
+  @ApiProperty({
+    description:
+      'Operator-read SOC % on the incoming pack (bike display / label), not from BMS. Must be ≤ `SWAP_MAX_INCOMING_SOC` (default 20). Outgoing SOC is sent at **POST /swaps/:id/battery-percentage**.',
+    example: 12,
+    minimum: 0,
+    maximum: 100,
+  })
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  incomingSoc: number;
 }

@@ -104,6 +104,8 @@ export const SwapsCodes = {
   riderWalletMissing: 'swaps.riderWalletMissing',
   swapFullBatteryFeeUnset: 'swaps.swapFullBatteryFeeUnset',
   swapFeeQuoteInvalid: 'swaps.swapFeeQuoteInvalid',
+  feeQuoteNotFinalized: 'swaps.feeQuoteNotFinalized',
+  outgoingSocRequired: 'swaps.outgoingSocRequired',
   ownerWalletMissing: 'swaps.ownerWalletMissing',
   sameBatteryReturnIssue: 'swaps.sameBatteryReturnIssue',
   batteryOnAnotherBike: 'swaps.batteryOnAnotherBike',

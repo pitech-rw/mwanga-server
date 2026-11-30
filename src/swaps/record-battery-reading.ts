@@ -8,6 +8,7 @@ export async function recordBatteryReading(
   swapTransactionId: number,
   batteryId: number | null | undefined,
   direction: ReadingDirection,
+  operatorSoc?: number,
 ) {
   if (batteryId == null) {
     return;
@@ -30,7 +31,7 @@ export async function recordBatteryReading(
 
   const snapshot = {
     batteryId: battery.id,
-    soc: battery.soc,
+    soc: operatorSoc ?? battery.soc,
     soh: battery.soh,
     voltage: battery.voltage,
     cycleCount: battery.cycleCount,

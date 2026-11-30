@@ -16,11 +16,15 @@ import {
 } from '../inventory/inventory-lifecycle.js';
 import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import { CreateBikeDto } from './create-bike.dto.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateBikeDto } from './update-bike.dto.js';
 
 @Injectable()
 export class BikesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   private bikeQuery() {
     return this.prisma.db.orm.public.Bike.include('user')
@@ -169,6 +173,7 @@ export class BikesService {
 
   async update(id: number, data: UpdateBikeDto, ctx: ReadScopeContext): Promise<Bike> {
     const existing = await this.findOne(id, ctx);
+    const previousImage = existing.image;
 
     const nextOwnerId = data.ownerId === undefined ? existing.ownerId : data.ownerId;
     if (data.ownerId != null) {
@@ -243,6 +248,10 @@ export class BikesService {
         return updated;
       });
 
+      if (data.image !== undefined) {
+        this.uploadsService.replaceStoredImageUrl(previousImage, data.image);
+      }
+
       return bike;
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -254,13 +263,15 @@ export class BikesService {
   }
 
   async remove(id: number, ctx: ReadScopeContext): Promise<Bike> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
 
     const bike = await this.prisma.db.orm.public.Bike.where({ id }).delete();
 
     if (!bike) {
       throw new NotFoundException(`Bike with id ${id} not found`);
     }
+
+    this.uploadsService.deleteStoredImageUrlBestEffort(existing.image);
 
     return bike;
   }

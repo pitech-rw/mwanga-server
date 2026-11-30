@@ -5,6 +5,7 @@ import { verifyPassword } from '../auth/password.js';
 import { PrismaService } from '../prisma.service.js';
 import type { User } from '../prisma/types.js';
 import { NON_TERMINAL_SWAP_STATUSES } from './erasure.constants.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { erasedUserPlaceholders } from './erased-user-placeholders.js';
 
 export type ErasurePreconditionOptions = {
@@ -13,7 +14,10 @@ export type ErasurePreconditionOptions = {
 
 @Injectable()
 export class UserErasureService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   async assertCanErase(userId: number, options?: ErasurePreconditionOptions): Promise<User> {
     const user = await this.prisma.db.orm.public.User.first({ id: userId });
@@ -104,6 +108,28 @@ export class UserErasureService {
     const piiSnapshot = [user.username, user.email, user.phone, user.nationalId, user.firstName, user.lastName]
       .filter((value): value is string => typeof value === 'string' && value.length > 0);
 
+    const imagesToDelete: (string | null | undefined)[] = [user.image];
+
+    const reporterViolations = await this.prisma.db.orm.public.Violation.where({ reporterId: userId }).all();
+    const offenderViolations = await this.prisma.db.orm.public.Violation.where({ offenderId: userId }).all();
+    for (const row of [...reporterViolations, ...offenderViolations]) {
+      imagesToDelete.push(row.image);
+    }
+
+    const incidentRows = [
+      ...(await this.prisma.db.orm.public.Incident.where({ reporterId: userId }).all()),
+      ...(await this.prisma.db.orm.public.Incident.where({ damagedById: userId }).all()),
+      ...(await this.prisma.db.orm.public.Incident.where({ dismissedById: userId }).all()),
+    ];
+    const seenIncidents = new Set<number>();
+    for (const incident of incidentRows) {
+      if (seenIncidents.has(incident.id)) {
+        continue;
+      }
+      seenIncidents.add(incident.id);
+      imagesToDelete.push(incident.image);
+    }
+
     await this.prisma.db.transaction(async (tx) => {
       const now = new Date();
 
@@ -190,5 +216,9 @@ export class UserErasureService {
         erasedAt: now,
       });
     });
+
+    for (const url of imagesToDelete) {
+      this.uploadsService.deleteStoredImageUrlBestEffort(url);
+    }
   }
 }

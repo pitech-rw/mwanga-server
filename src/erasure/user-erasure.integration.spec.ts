@@ -4,12 +4,14 @@ import { hashPassword } from '../auth/password.js';
 import { db } from '../prisma/db.js';
 import { PrismaService } from '../prisma.service.js';
 import { ErasureRequestService } from './erasure-request.service.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { UserErasureService } from './user-erasure.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 
 describe.sequential('User erasure (integration)', { timeout: 90_000 }, () => {
   const prisma = { db } as PrismaService;
-  const userErasure = new UserErasureService(prisma);
+  const uploads = new UploadsService();
+  const userErasure = new UserErasureService(prisma, uploads);
   const erasureRequests = new ErasureRequestService(prisma, userErasure);
 
   let riderRoleId: number;

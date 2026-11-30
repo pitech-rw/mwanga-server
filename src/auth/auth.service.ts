@@ -19,6 +19,7 @@ import { buildMeProfile, type MeProfileView } from './me-profile.js';
 import type { UpdateMyProfileDto } from './update-my-profile.dto.js';
 import { SIGNUP_USER_TYPE } from './sign-up.constants.js';
 import type { SignUpDto } from './sign-up.dto.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 
 type UserWithRole = User & { role: { id: number; name: string } };
 
@@ -33,6 +34,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly mailService: MailService,
     private readonly config: ConfigService,
+    private readonly uploadsService: UploadsService,
   ) {}
 
   private userQuery() {
@@ -263,6 +265,10 @@ export class AuthService {
 
       if (!updated) {
         throw new NotFoundException(`User with id ${userId} not found`);
+      }
+
+      if (dto.image !== undefined) {
+        this.uploadsService.replaceStoredImageUrl(user.image, dto.image);
       }
 
       const permissionNames = await this.permissionsService.getPermissionNamesForRole(updated.roleId);

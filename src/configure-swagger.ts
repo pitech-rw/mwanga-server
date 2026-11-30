@@ -32,9 +32,10 @@ export function configureSwagger(app: INestApplication) {
     .addTag(
       'Swaps',
       [
-        'Operator swap flow: serial lookup → available batteries → **POST /swaps/assign** (SOC fee quote)',
-        '→ **POST /swaps/:id/battery-percentage** → complete steps.',
-        'Fee env: **SWAP_FULL_BATTERY_FEE**, **SWAP_MAX_INCOMING_SOC** (see server README).',
+        'Operator flow (operator-read SOC, not BMS): serial lookup → available batteries',
+        '→ **POST /swaps/assign** (`incomingSoc`, provisional fee)',
+        '→ **POST /swaps/:id/battery-percentage** (`file` + `outgoingSoc`, final fee)',
+        '→ complete steps. Env: **SWAP_FULL_BATTERY_FEE**, **SWAP_MAX_INCOMING_SOC** (README).',
       ].join(' '),
     )
     .addTag('Users')

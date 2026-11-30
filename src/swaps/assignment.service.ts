@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
 import {
+  calculateSwapFeeAtAssign,
   calculateSwapFeeFromSoc,
   getSwapMaxIncomingSoc,
+  parseOperatorSocPercent,
 } from '../config/swap-fee.config.js';
 import { SwapsCodes, UploadsCodes } from '../errors/codes.js';
 import { asNumeric } from '../prisma/errors.js';
@@ -50,6 +52,17 @@ export class AssignmentService {
   private assertVerificationPhotoPresent(photoUrl: string | null | undefined): void {
     if (!photoUrl?.trim()) {
       apiBadRequest(SwapsCodes.verificationPhotoRequired);
+    }
+  }
+
+  private async assertSwapFeeFinalized(swapId: number): Promise<void> {
+    const outReading = await this.prisma.db.orm.public.BatteryReading.where({
+      swapTransactionId: swapId,
+      direction: 'out',
+    }).first();
+
+    if (!outReading) {
+      apiBadRequest(SwapsCodes.feeQuoteNotFinalized);
     }
   }
 
@@ -157,11 +170,11 @@ export class AssignmentService {
     }
 
     const maxIncomingSoc = getSwapMaxIncomingSoc();
-    if (incomingPack.soc > maxIncomingSoc) {
+    if (dto.incomingSoc > maxIncomingSoc) {
       apiBadRequest(SwapsCodes.incomingSocTooHigh);
     }
 
-    const feeQuote = calculateSwapFeeFromSoc(incomingPack.soc, availableBattery.soc);
+    const feeQuoteAtAssign = calculateSwapFeeAtAssign(dto.incomingSoc);
 
     const riderWallet = await this.prisma.db.orm.public.Wallet.where({ userId: rider.id }).first();
     if (!riderWallet) {
@@ -198,15 +211,14 @@ export class AssignmentService {
           newBatteryId: availableBattery.id,
           status: 'assigned',
           paymentStatus: 'pending',
-          fee: asNumeric(feeQuote.fee),
+          fee: asNumeric(0),
           walletBalanceAfter: asNumeric(riderWallet.balance),
           notes: dto.notes ?? 'Battery assigned by system',
           batteryPercentagePhotoUrl: '',
           ...statusTimestampsForTransition('assigned', assignedAt),
         });
 
-      await recordBatteryReading(tx, created.id, bike.currentBatteryId, 'in');
-      await recordBatteryReading(tx, created.id, availableBattery.id, 'out');
+      await recordBatteryReading(tx, created.id, bike.currentBatteryId, 'in', dto.incomingSoc);
 
       const updatedBattery = await tx.orm.public.Battery.where({
         id: availableBattery.id,
@@ -260,7 +272,7 @@ export class AssignmentService {
         stationCode: station.code,
         cardId: activeCard.id,
         feeQuote: {
-          ...feeQuote,
+          ...feeQuoteAtAssign,
           currency: riderWallet.currency,
         },
       },
@@ -268,10 +280,16 @@ export class AssignmentService {
     };
   }
 
-  async uploadBatteryPercentagePhoto(swapId: number, file: Express.Multer.File | undefined) {
+  async uploadBatteryPercentagePhoto(
+    swapId: number,
+    file: Express.Multer.File | undefined,
+    outgoingSocRaw: unknown,
+  ) {
     if (!file) {
       apiBadRequest(UploadsCodes.photoRequired);
     }
+
+    const outgoingSoc = parseOperatorSocPercent(outgoingSocRaw);
 
     const loaded = await this.swapQuery().where({ id: swapId }).first();
 
@@ -283,13 +301,44 @@ export class AssignmentService {
       apiBadRequest(SwapsCodes.swapPhotoInvalidState);
     }
 
+    if (loaded.newBatteryId == null) {
+      apiBadRequest(SwapsCodes.batteryNotAvailableAtStation);
+    }
+
+    const inReading = await this.prisma.db.orm.public.BatteryReading.where({
+      swapTransactionId: swapId,
+      direction: 'in',
+    }).first();
+
+    if (!inReading) {
+      apiBadRequest(SwapsCodes.swapFeeQuoteInvalid);
+    }
+
+    const feeQuote = calculateSwapFeeFromSoc(inReading.soc, outgoingSoc);
+
+    const riderWallet = await this.prisma.db.orm.public.Wallet.where({ userId: loaded.userId }).first();
+    if (!riderWallet) {
+      apiBadRequest(SwapsCodes.riderWalletMissing);
+    }
+
     const { path } = await this.uploadsService.saveSwapVerificationPhoto(file);
 
     const previous = loaded.batteryPercentagePhotoUrl;
 
-    const updated = await this.swapQuery().where({ id: swapId }).update({
-      batteryPercentagePhotoUrl: path,
+    await this.prisma.db.transaction(async (tx) => {
+      const row = await tx.orm.public.SwapTransaction.where({ id: swapId }).update({
+        batteryPercentagePhotoUrl: path,
+        fee: asNumeric(feeQuote.fee),
+      });
+
+      if (!row) {
+        throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
+      }
+
+      await recordBatteryReading(tx, swapId, loaded.newBatteryId, 'out', outgoingSoc);
     });
+
+    const updated = await this.swapQuery().where({ id: swapId }).first();
 
     if (!updated) {
       throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
@@ -303,10 +352,17 @@ export class AssignmentService {
       entityId: swapId,
       actor: 'system',
       action: 'battery_percentage_photo_uploaded',
-      details: `Verification photo stored for swap ${swapId}`,
+      details: `Verification photo and outgoing SOC ${outgoingSoc}% stored for swap ${swapId}; fee ${feeQuote.fee}`,
     });
 
-    return updated;
+    return {
+      swap: updated,
+      feeQuote: {
+        ...feeQuote,
+        currency: riderWallet.currency,
+        feeFinalized: true as const,
+      },
+    };
   }
 
   async completeSwap(
@@ -322,6 +378,7 @@ export class AssignmentService {
 
   if (action === 'collected' || action === 'installed' || action === 'completed') {
       this.assertVerificationPhotoPresent(loaded.batteryPercentagePhotoUrl);
+      await this.assertSwapFeeFinalized(swapId);
     }
 
     const nextStatus: SwapStatus =

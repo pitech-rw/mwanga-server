@@ -8,7 +8,10 @@ export class StationAvailableBatteryDto {
   @ApiProperty({ example: 'BAT-2001' })
   serialNumber!: string;
 
-  @ApiProperty({ description: 'State of charge %', example: 85 })
+  @ApiProperty({
+    description: 'Inventory SOC % (informational only; operator sends `outgoingSoc` at swap photo upload)',
+    example: 85,
+  })
   soc!: number;
 
   @ApiPropertyOptional({ description: 'State of health %', example: 98, nullable: true })

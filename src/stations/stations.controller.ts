@@ -61,7 +61,7 @@ export class StationsController {
   @ApiOperation({
     summary: 'List available batteries at a station',
     description:
-      'Packs on the shelf with status **available**, for swap assignment. Use **POST /swaps/assign** with `outgoingBatterySerialNumber` after the rider picks one.',
+      'Packs on the shelf with status **available**, for **POST /swaps/assign** (`outgoingBatterySerialNumber`). Listed `soc` is inventory only; operator enters outgoing SOC at **POST /swaps/:id/battery-percentage**.',
   })
   @ApiParam({ name: 'id', type: Number, description: 'Station ID' })
   @ApiOkResponse({

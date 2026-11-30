@@ -1,24 +1,44 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-/** SOC-based fee quote at assign time (see env `SWAP_FULL_BATTERY_FEE`). Charged on **complete/completed** from rider wallet. */
+/**
+ * SOC-based fee quote (env `SWAP_FULL_BATTERY_FEE`). Operator-entered SOC — not BMS.
+ * Provisional at assign (`fee` 0, `feeFinalized` false); finalized after photo upload with `outgoingSoc`.
+ * Charged on **complete/completed** from rider wallet.
+ */
 export class SwapFeeQuoteDto {
   @ApiProperty({ description: 'Price of a 100% SOC pack from server config', example: 100 })
   fullBatteryFee!: number;
 
-  @ApiProperty({ description: 'Returned pack SOC % (must be ≤ `SWAP_MAX_INCOMING_SOC`, default 20)', example: 15 })
+  @ApiProperty({
+    description: 'Incoming SOC % from assign body (operator read; must be ≤ `SWAP_MAX_INCOMING_SOC`, default 20)',
+    example: 15,
+  })
   incomingSoc!: number;
 
-  @ApiProperty({ description: 'Issued shelf pack SOC %', example: 80 })
-  outgoingSoc!: number;
+  @ApiPropertyOptional({
+    description: 'Set on **POST /swaps/:id/battery-percentage** (operator read)',
+    example: 80,
+  })
+  outgoingSoc?: number;
 
   @ApiProperty({ example: 15 })
   incomingValue!: number;
 
-  @ApiProperty({ example: 80 })
-  outgoingValue!: number;
+  @ApiPropertyOptional({ example: 80 })
+  outgoingValue?: number;
 
-  @ApiProperty({ description: 'max(0, outgoingValue − incomingValue); stored on swap.fee', example: 65 })
+  @ApiProperty({
+    description:
+      '0 at assign until photo upload; then max(0, outgoingValue − incomingValue) stored on swap.fee',
+    example: 65,
+  })
   fee!: number;
+
+  @ApiPropertyOptional({
+    description: '`false` after assign; `true` after **POST /swaps/:id/battery-percentage**',
+    example: false,
+  })
+  feeFinalized?: boolean;
 
   @ApiProperty({ example: 'USD' })
   currency!: string;
@@ -46,7 +66,10 @@ export class AssignBatteryAssignmentDto {
   @ApiProperty({ enum: ['assigned'], example: 'assigned' })
   status!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'Inventory SOC on assigned outgoing pack (informational; fee uses operator `outgoingSoc` at photo upload)',
+    example: 85,
+  })
   soc!: number;
 
   @ApiPropertyOptional({ nullable: true })
@@ -73,7 +96,10 @@ export class SwapTransactionAssignViewDto {
   @ApiProperty({ enum: ['pending'], example: 'pending' })
   paymentStatus!: string;
 
-  @ApiProperty({ description: 'Quoted fee; captured from rider wallet on complete/completed', example: 65 })
+  @ApiProperty({
+    description: '`0` after assign until photo upload finalizes fee; captured from rider wallet on **complete/completed**',
+    example: 0,
+  })
   fee!: number;
 
   @ApiProperty({
@@ -110,4 +136,37 @@ export class AssignBatteryResponseDto {
     description: 'Full swap entity with user, bike, station, batteries, and readings relations',
   })
   swap!: SwapTransactionAssignViewDto;
+}
+
+/** Multipart body for **POST /swaps/:id/battery-percentage**. */
+export class SwapBatteryPercentageUploadDto {
+  @ApiProperty({
+    type: 'string',
+    format: 'binary',
+    description: 'Verification image (battery % display on bike after install)',
+  })
+  file!: unknown;
+
+  @ApiProperty({
+    description:
+      'Operator-read SOC % on the outgoing pack (from display in the photo). Finalizes `swap.fee` with incoming SOC from assign.',
+    example: 78,
+    minimum: 0,
+    maximum: 100,
+  })
+  outgoingSoc!: number;
+}
+
+export class SwapBatteryPercentageResponseDto {
+  @ApiProperty({
+    type: SwapTransactionAssignViewDto,
+    description: 'Swap with `batteryPercentagePhotoUrl` and finalized `fee`',
+  })
+  swap!: SwapTransactionAssignViewDto;
+
+  @ApiProperty({
+    type: SwapFeeQuoteDto,
+    description: 'Final fee quote (`feeFinalized` true)',
+  })
+  feeQuote!: SwapFeeQuoteDto;
 }

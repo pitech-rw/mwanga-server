@@ -52,7 +52,7 @@ export class BatteriesController {
     operationId: 'batteriesGetBySerial',
     summary: 'Get battery by serial number',
     description:
-      'Resolves a unique `serialNumber` (URL-encode special characters). Used before **POST /swaps/assign** to confirm the returned pack. Swappers see shelf inventory at their station, any pack with status **in_use**, or other mounted packs on bikes they may read.',
+      'Resolves a unique `serialNumber` (URL-encode special characters). Use before **POST /swaps/assign** to confirm the **incoming** pack on the bike (`incomingBatterySerialNumber`). Outgoing shelf packs come from **GET /stations/:id/available-batteries**. Swappers see shelf inventory at their station, packs **in_use**, or mounted packs on readable bikes.',
   })
   @ApiParam({ name: 'serial', type: String, description: 'Battery serial (unique); encode special characters' })
   @ApiOkResponse({ description: 'Battery record with station and bike relations' })

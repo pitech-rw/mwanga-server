@@ -35,6 +35,7 @@ import { AssignmentService } from './assignment.service.js';
 import { CompleteSwapDto } from './complete-swap.dto.js';
 import { CreateSwapDto } from './create-swap.dto.js';
 import { UpdateSwapDto } from './update-swap.dto.js';
+import { AssignBatteryResponseDto } from './swap-api.dto.js';
 import { SwapsService } from './swaps.service.js';
 
 const swapCompleteActions = [
@@ -66,12 +67,27 @@ export class SwapsController {
   @Post('assign')
   @RequirePermissions(PERMISSIONS.swaps.operate)
   @ApiOperation({
+    operationId: 'swapsAssignBattery',
     summary: 'Start a swap by assigning a battery at a station',
-    description:
-      'Pick an outgoing pack from **`GET /stations/:id/available-batteries`**, confirm the return with **`GET /batteries/serial/:serial`**, then assign with **`incomingBatterySerialNumber`** and **`outgoingBatterySerialNumber`**. Returns **`assignment.feeQuote`** (SOC-based fee from **`SWAP_FULL_BATTERY_FEE`**). Upload **`POST /swaps/:id/battery-percentage`** before **`complete/*`**; rider wallet is charged on **`completed`**.',
+    description: [
+      'Operator workflow:',
+      '1. `GET /batteries/serial/:serial` — incoming pack on bike.',
+      '2. `GET /stations/:stationId/available-batteries` — pick outgoing serial.',
+      '3. This endpoint — quotes fee (`assignment.feeQuote`); incoming SOC must be ≤ `SWAP_MAX_INCOMING_SOC` (default 20).',
+      '4. Physical install, then `POST /swaps/:id/battery-percentage`.',
+      '5. `POST /swaps/:id/complete/collected` → `installed` → `completed` (fee debited from **rider wallet** on `completed`).',
+      '',
+      'Fee is `max(0, outgoingValue − incomingValue)` using `SWAP_FULL_BATTERY_FEE`. Client must not send `fee`.',
+    ].join('\n'),
   })
-  @ApiCreatedResponse({ description: 'Swap started with battery assignment' })
-  @ApiBadRequestResponse({ description: 'Validation or business rule failure' })
+  @ApiCreatedResponse({
+    description: 'Swap started with battery assignment and fee quote',
+    type: AssignBatteryResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Validation or business rule failure (e.g. incoming SOC too high, serial mismatch, `swaps.batteryNotAvailableAtStation`, `swaps.riderWalletMissing`, `swaps.swapFullBatteryFeeUnset`)',
+  })
   @ApiBody({ type: AssignBatteryDto })
   assignBattery(@Body() assignBatteryDto: AssignBatteryDto) {
     return this.assignmentService.assignBattery(assignBatteryDto);
@@ -81,9 +97,10 @@ export class SwapsController {
   @RequirePermissions(PERMISSIONS.swaps.operate)
   @UseInterceptors(swapPhotoUploadInterceptor)
   @ApiOperation({
+    operationId: 'swapsUploadBatteryPercentagePhoto',
     summary: 'Upload battery percentage verification photo for a swap',
     description:
-      'Required after assign and before **`collected`**, **`installed`**, or **`completed`**. Multipart field name: `file`.',
+      'Required after assign and before **`collected`**, **`installed`**, or **`completed`**. Multipart field name: `file`. Allowed while swap status is **`assigned`**. Sets `batteryPercentagePhotoUrl` (stored under `swap-verification-photos`).',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -96,7 +113,9 @@ export class SwapsController {
     },
   })
   @ApiParam({ name: 'id', type: Number, description: 'Swap transaction ID' })
-  @ApiOkResponse({ description: 'Swap with updated verification photo URL' })
+  @ApiOkResponse({
+    description: 'Swap with updated `batteryPercentagePhotoUrl` (includes relations)',
+  })
   @ApiNotFoundResponse({ description: 'Swap not found' })
   @ApiBadRequestResponse({ description: 'Missing file, invalid swap state, or validation error' })
   uploadBatteryPercentagePhoto(
@@ -109,9 +128,14 @@ export class SwapsController {
   @Post(':id/complete/:action')
   @RequirePermissions(PERMISSIONS.swaps.operate)
   @ApiOperation({
+    operationId: 'swapsCompleteStep',
     summary: 'Advance or finalize a swap workflow step',
-    description:
-      'Updates swap status for the given action (e.g. collected, installed, completed, failed, cancelled). `collected`, `installed`, and `completed` require **`POST /swaps/:id/battery-percentage`** first.',
+    description: [
+      'Typical success path: `collected` → `installed` → `completed`.',
+      '`collected`, `installed`, and `completed` require a non-empty `batteryPercentagePhotoUrl`.',
+      'On **`completed`**, if `paymentStatus` is still `pending`, the quoted `fee` is captured from the **rider personal wallet** (skipped when fee is 0).',
+      '`failed` and `cancelled` do not require a photo and do not capture payment.',
+    ].join('\n'),
   })
   @ApiParam({ name: 'id', type: Number, description: 'Swap transaction ID' })
   @ApiParam({
@@ -121,7 +145,11 @@ export class SwapsController {
   })
   @ApiOkResponse({ description: 'Updated swap transaction' })
   @ApiNotFoundResponse({ description: 'Swap not found' })
-  @ApiBadRequestResponse({ description: 'Invalid action or state transition' })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid action, missing verification photo (`swaps.verificationPhotoRequired`), insufficient rider balance on `completed`, etc.',
+  })
+  @ApiBody({ type: CompleteSwapDto, required: false })
   completeSwap(
     @Param('id', ParseIntPipe) id: number,
     @Param('action') action: (typeof swapCompleteActions)[number],

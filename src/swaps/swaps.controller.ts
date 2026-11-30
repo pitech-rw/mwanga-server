@@ -68,7 +68,7 @@ export class SwapsController {
   @ApiOperation({
     summary: 'Start a swap by assigning a battery at a station',
     description:
-      'Pick an outgoing pack from **`GET /stations/:id/available-batteries`**, confirm the return with **`GET /batteries/serial/:serial`**, then assign with **`incomingBatterySerialNumber`** and **`outgoingBatterySerialNumber`**. Upload **`POST /swaps/:id/battery-percentage`** before **`complete/*`** (`collected`, `installed`, `completed`).',
+      'Pick an outgoing pack from **`GET /stations/:id/available-batteries`**, confirm the return with **`GET /batteries/serial/:serial`**, then assign with **`incomingBatterySerialNumber`** and **`outgoingBatterySerialNumber`**. Returns **`assignment.feeQuote`** (SOC-based fee from **`SWAP_FULL_BATTERY_FEE`**). Upload **`POST /swaps/:id/battery-percentage`** before **`complete/*`**; rider wallet is charged on **`completed`**.',
   })
   @ApiCreatedResponse({ description: 'Swap started with battery assignment' })
   @ApiBadRequestResponse({ description: 'Validation or business rule failure' })

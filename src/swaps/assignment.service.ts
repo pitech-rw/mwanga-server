@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
-import { FleetCodes, SwapsCodes, UploadsCodes } from '../errors/codes.js';
+import {
+  calculateSwapFeeFromSoc,
+  getSwapMaxIncomingSoc,
+} from '../config/swap-fee.config.js';
+import { SwapsCodes, UploadsCodes } from '../errors/codes.js';
 import { asNumeric } from '../prisma/errors.js';
 import type { SwapStatus } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
@@ -8,7 +12,6 @@ import { batteryStatusAtStation } from '../batteries/battery-status.js';
 import { AssignBatteryDto } from './assign-battery.dto.js';
 import { recordBatteryReading } from './record-battery-reading.js';
 import { assertRiderBelongsToOwner } from '../fleet/fleet-rules.js';
-import { resolveWalletForBikeOwner } from '../fleet/resolve-owner-wallet.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { requireSwapOperator } from './require-swap-operator.js';
 import { requireSwapper } from './require-swapper.js';
@@ -148,8 +151,24 @@ export class AssignmentService {
       apiBadRequest(SwapsCodes.batteryNotAvailableAtStation);
     }
 
+    const incomingPack = bike.currentBattery;
+    if (!incomingPack) {
+      apiBadRequest(SwapsCodes.bikeNoMountedPack);
+    }
+
+    const maxIncomingSoc = getSwapMaxIncomingSoc();
+    if (incomingPack.soc > maxIncomingSoc) {
+      apiBadRequest(SwapsCodes.incomingSocTooHigh);
+    }
+
+    const feeQuote = calculateSwapFeeFromSoc(incomingPack.soc, availableBattery.soc);
+
+    const riderWallet = await this.prisma.db.orm.public.Wallet.where({ userId: rider.id }).first();
+    if (!riderWallet) {
+      apiBadRequest(SwapsCodes.riderWalletMissing);
+    }
+
     const assignedAt = new Date();
-    const { wallet: fleetWallet } = await resolveWalletForBikeOwner(this.prisma, bike.id);
 
     const swap = await this.prisma.db.transaction(async (tx) => {
       const reserved = await tx.orm.public.Battery.where({
@@ -179,8 +198,8 @@ export class AssignmentService {
           newBatteryId: availableBattery.id,
           status: 'assigned',
           paymentStatus: 'pending',
-          fee: asNumeric(dto.fee ?? 0),
-          walletBalanceAfter: asNumeric(fleetWallet.balance),
+          fee: asNumeric(feeQuote.fee),
+          walletBalanceAfter: asNumeric(riderWallet.balance),
           notes: dto.notes ?? 'Battery assigned by system',
           batteryPercentagePhotoUrl: '',
           ...statusTimestampsForTransition('assigned', assignedAt),
@@ -240,6 +259,10 @@ export class AssignmentService {
         soh: availableBattery.soh,
         stationCode: station.code,
         cardId: activeCard.id,
+        feeQuote: {
+          ...feeQuote,
+          currency: riderWallet.currency,
+        },
       },
       swap,
     };
@@ -318,27 +341,34 @@ export class AssignmentService {
       }
 
       if (action === 'completed' && loaded.paymentStatus !== 'captured') {
-        const paidBike = await tx.orm.public.Bike.first({ id: loaded.bikeId });
-        if (!paidBike) {
-          throw new NotFoundException(`Bike with id ${loaded.bikeId} not found`);
-        }
-        const ownerWallet = await tx.orm.public.Wallet.where({ ownerId: paidBike.ownerId }).first();
-        if (!ownerWallet) {
-          apiBadRequest(FleetCodes.ownerWalletMissing);
+        const riderWallet = await tx.orm.public.Wallet.where({ userId: loaded.userId }).first();
+        if (!riderWallet) {
+          apiBadRequest(SwapsCodes.riderWalletMissing);
         }
 
         const fee = Number(loaded.fee);
-        const { walletBalanceAfter } = await this.ledger.captureSwapFeeInTx(tx, {
-          walletId: ownerWallet.id,
-          amount: fee,
-          swapTransactionId: swapId,
-        });
+        const paymentReference = `MWANGA-${loaded.id}-${Date.now()}`;
 
-        await tx.orm.public.SwapTransaction.where({ id: swapId }).update({
-          paymentStatus: 'captured',
-          paymentReference: `MWANGA-${loaded.id}-${Date.now()}`,
-          walletBalanceAfter: asNumeric(walletBalanceAfter),
-        });
+        if (fee > 0) {
+          const { walletBalanceAfter } = await this.ledger.captureSwapFeeInTx(tx, {
+            walletId: riderWallet.id,
+            amount: fee,
+            swapTransactionId: swapId,
+          });
+
+          await tx.orm.public.SwapTransaction.where({ id: swapId }).update({
+            paymentStatus: 'captured',
+            paymentReference,
+            walletBalanceAfter: asNumeric(walletBalanceAfter),
+          });
+        } else {
+          const refreshed = await tx.orm.public.Wallet.first({ id: riderWallet.id });
+          await tx.orm.public.SwapTransaction.where({ id: swapId }).update({
+            paymentStatus: 'captured',
+            paymentReference,
+            walletBalanceAfter: asNumeric(refreshed?.balance ?? riderWallet.balance),
+          });
+        }
       }
 
       const updatedSwap = await tx.orm.public.SwapTransaction.where({ id: swapId })

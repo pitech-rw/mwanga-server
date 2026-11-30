@@ -16,10 +16,6 @@ export class AssignBatteryDto {
   bikeId: number;
 
   @IsOptional()
-  @IsNumber()
-  fee?: number;
-
-  @IsOptional()
   @IsString()
   @MaxLength(500)
   notes?: string;

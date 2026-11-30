@@ -418,18 +418,6 @@ export class UsersService {
       stationIdPatch = null;
     }
 
-    if (stationIdPatch !== undefined && stationIdPatch != null) {
-      const incumbent = await this.prisma.db.orm.public.User.where({
-        stationId: stationIdPatch,
-        ...VISIBLE_USER_WHERE,
-      }).all();
-      for (const other of incumbent) {
-        if (other.id !== id) {
-          await this.prisma.db.orm.public.User.where({ id: other.id }).update({ stationId: null });
-        }
-      }
-    }
-
     try {
       const user = await this.userQuery()
         .where({ id })

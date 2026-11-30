@@ -46,7 +46,7 @@ model User {
   damagedIncidents    Incident[]        @relation("IncidentDamagedBy")
   dismissedIncidents  Incident[]        @relation("IncidentDismissedBy")
   incidentMessages    IncidentMessage[] @relation("IncidentMessageAuthor")
-  // Swapper station operator assignment (one station at a time)
+  // Swapper operates at most one station; a station may have many swappers
   stationId           Int?
   assignedStation     Station?          @relation("StationOperators", fields: [stationId], references: [id])
   riderWallet         Wallet?           @relation("RiderWallet")

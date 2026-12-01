@@ -7,10 +7,8 @@ import { batteryReadFilter, isUnrestrictedRead } from '../auth/read-scope.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { Battery } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
-import {
-  buildBatteryDetailQuery,
-  type BatteryDetail,
-} from './battery-detail.query.js';
+import { buildBatteryReadQuery } from './battery-read.query.js';
+import { toBatteryReadView, type BatteryReadView } from './battery-read-view.js';
 import { batteryStatusAtStation } from './battery-status.js';
 import {
   batteryBelongsInInventory,
@@ -35,20 +33,19 @@ function effectiveBatteryStatus(
 export class BatteriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private batteryQuery() {
-    return buildBatteryDetailQuery(this.prisma.db);
+  private batteryReadQuery(client: typeof this.prisma.db | Tx = this.prisma.db) {
+    return buildBatteryReadQuery(client);
   }
 
-  /** Prefer rider wallet; fall back to fleet owner wallet on `bike.wallet`. */
-  private withBikeWallet<T extends BatteryDetail>(battery: T): T {
-    const bike = battery.bike;
-    if (!bike) {
-      return battery;
+  private async presentBatteryRead(
+    id: number,
+    client: typeof this.prisma.db | Tx = this.prisma.db,
+  ): Promise<BatteryReadView> {
+    const row = await this.batteryReadQuery(client).first({ id });
+    if (!row) {
+      throw new NotFoundException(`Battery with id ${id} not found`);
     }
-    Object.assign(bike, {
-      wallet: bike.user?.riderWallet ?? bike.owner?.wallet ?? null,
-    });
-    return battery;
+    return toBatteryReadView(row);
   }
 
   /**
@@ -95,19 +92,19 @@ export class BatteriesService {
     throw this.notFoundForBattery(battery);
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<BatteryDetail[]> {
+  async findAll(ctx: ReadScopeContext): Promise<BatteryReadView[]> {
     const filter = batteryReadFilter(ctx);
-    const ordered = this.batteryQuery().orderBy((battery) => battery.createdAt.desc());
+    const ordered = this.batteryReadQuery().orderBy((battery) => battery.createdAt.desc());
 
     const rows = filter.unrestricted
       ? await ordered.all()
       : await ordered.where({ stationId: filter.stationId }).all();
 
-    return rows.map((row) => this.withBikeWallet(row));
+    return rows.map((row) => toBatteryReadView(row));
   }
 
-  async findOne(id: number, ctx: ReadScopeContext) {
-    const battery = await this.batteryQuery().first({ id });
+  async findOne(id: number, ctx: ReadScopeContext): Promise<BatteryReadView> {
+    const battery = await this.batteryReadQuery().first({ id });
 
     if (!battery) {
       throw new NotFoundException(`Battery with id ${id} not found`);
@@ -122,10 +119,10 @@ export class BatteriesService {
       throw err;
     }
 
-    return this.withBikeWallet(battery);
+    return toBatteryReadView(battery);
   }
 
-  async findOneBySerial(serialNumber: string, ctx: ReadScopeContext): Promise<BatteryDetail> {
+  async findOneBySerial(serialNumber: string, ctx: ReadScopeContext): Promise<BatteryReadView> {
     const normalized = serialNumber.trim();
     if (normalized === '') {
       apiBadRequest(BatteriesCodes.serialQueryRequired);
@@ -134,7 +131,7 @@ export class BatteriesService {
     // Confirm caller may use battery reads (swapper station / role gate)
     batteryReadFilter(ctx);
 
-    const battery = await this.batteryQuery().first({ serialNumber: normalized });
+    const battery = await this.batteryReadQuery().first({ serialNumber: normalized });
 
     if (!battery) {
       throw new NotFoundException('No battery found with this serial number');
@@ -142,10 +139,10 @@ export class BatteriesService {
 
     await this.assertCanReadBattery(battery, ctx);
 
-    return this.withBikeWallet(battery);
+    return toBatteryReadView(battery);
   }
 
-  async create(data: CreateBatteryDto): Promise<Battery> {
+  async create(data: CreateBatteryDto): Promise<BatteryReadView> {
     if (data.stationId != null) {
       apiBadRequest(BatteriesCodes.stationRequiresInventory);
     }
@@ -162,7 +159,7 @@ export class BatteriesService {
 
     try {
       return await this.prisma.db.transaction(async (tx) => {
-        const battery = await tx.orm.public.Battery.include('station').include('bike').create({
+        const battery = await tx.orm.public.Battery.create({
           serialNumber: data.serialNumber,
           manufacturer: data.manufacturer,
           oem: data.oem,
@@ -179,7 +176,7 @@ export class BatteriesService {
 
         await syncBatteryInventory(tx, battery);
         await this.assertBatteryStatusPlacement(tx, battery);
-        return battery;
+        return this.presentBatteryRead(battery.id, tx);
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -190,7 +187,7 @@ export class BatteriesService {
     }
   }
 
-  async update(id: number, data: UpdateBatteryDto, ctx: ReadScopeContext): Promise<Battery> {
+  async update(id: number, data: UpdateBatteryDto, ctx: ReadScopeContext): Promise<BatteryReadView> {
     const existing = await this.findOne(id, ctx);
 
     const bikePresent = data.bikeId !== undefined;
@@ -265,10 +262,7 @@ export class BatteriesService {
       }
 
       const battery = await this.prisma.db.transaction(async (tx) => {
-        const updated = await tx.orm.public.Battery.where({ id })
-          .include('station')
-          .include('bike')
-          .update(scalarPatch);
+        const updated = await tx.orm.public.Battery.where({ id }).update(scalarPatch);
 
         if (!updated) {
           throw new NotFoundException(`Battery with id ${id} not found`);
@@ -276,7 +270,7 @@ export class BatteriesService {
 
         await syncBatteryInventory(tx, updated);
         await this.assertBatteryStatusPlacement(tx, updated);
-        return updated;
+        return this.presentBatteryRead(id, tx);
       });
 
       return battery;
@@ -327,7 +321,7 @@ export class BatteriesService {
     batteryId: number,
     stationId: number | null,
     scalarPatch: ReturnType<typeof withoutUndefined>,
-  ): Promise<Battery> {
+  ): Promise<BatteryReadView> {
     if (stationId != null) {
       const pack = await tx.orm.public.Battery.first({ id: batteryId });
       this.assertBatteryAssignableStatus(effectiveBatteryStatus(pack, scalarPatch));
@@ -356,14 +350,11 @@ export class BatteriesService {
         ? { status: batteryStatusAtStation(soc) }
         : {};
 
-    const battery = await tx.orm.public.Battery.where({ id: batteryId })
-      .include('station')
-      .include('bike')
-      .update({
-        ...scalarPatch,
-        ...statusPatch,
-        stationId,
-      });
+    const battery = await tx.orm.public.Battery.where({ id: batteryId }).update({
+      ...scalarPatch,
+      ...statusPatch,
+      stationId,
+    });
 
     if (!battery) {
       throw new NotFoundException(`Battery with id ${batteryId} not found`);
@@ -371,14 +362,14 @@ export class BatteriesService {
 
     await syncBatteryInventory(tx, battery);
     await this.assertBatteryStatusPlacement(tx, battery);
-    return battery;
+    return this.presentBatteryRead(batteryId, tx);
   }
 
   private async applyDetachFromBike(
     tx: Tx,
     batteryId: number,
     scalarPatch: ReturnType<typeof withoutUndefined>,
-  ): Promise<Battery> {
+  ): Promise<BatteryReadView> {
     const holdingBike = await tx.orm.public.Bike.where({
       currentBatteryId: batteryId,
     }).first();
@@ -389,10 +380,7 @@ export class BatteriesService {
       });
     }
 
-    const battery = await tx.orm.public.Battery.where({ id: batteryId })
-      .include('station')
-      .include('bike')
-      .update(scalarPatch);
+    const battery = await tx.orm.public.Battery.where({ id: batteryId }).update(scalarPatch);
 
     if (!battery) {
       throw new NotFoundException(`Battery with id ${batteryId} not found`);
@@ -400,7 +388,7 @@ export class BatteriesService {
 
     await syncBatteryInventory(tx, battery);
     await this.assertBatteryStatusPlacement(tx, battery);
-    return battery;
+    return this.presentBatteryRead(batteryId, tx);
   }
 
   private async applyAttachToBike(
@@ -408,7 +396,7 @@ export class BatteriesService {
     batteryId: number,
     bikeId: number,
     scalarPatch: ReturnType<typeof withoutUndefined>,
-  ): Promise<Battery> {
+  ): Promise<BatteryReadView> {
     const pack = await tx.orm.public.Battery.first({ id: batteryId });
     if (!pack) {
       throw new NotFoundException(`Battery with id ${batteryId} not found`);
@@ -458,14 +446,11 @@ export class BatteriesService {
     await this.clearBatteryFromBikes(tx, batteryId);
     await tx.orm.public.Bike.where({ id: bikeId }).update({ currentBatteryId: batteryId });
 
-    const battery = await tx.orm.public.Battery.where({ id: batteryId })
-      .include('station')
-      .include('bike')
-      .update({
-        ...scalarPatch,
-        stationId: null,
-        status: 'in_use',
-      });
+    const battery = await tx.orm.public.Battery.where({ id: batteryId }).update({
+      ...scalarPatch,
+      stationId: null,
+      status: 'in_use',
+    });
 
     if (!battery) {
       throw new NotFoundException(`Battery with id ${batteryId} not found`);
@@ -473,11 +458,11 @@ export class BatteriesService {
 
     await syncBatteryInventory(tx, battery);
     await this.assertBatteryStatusPlacement(tx, battery);
-    return battery;
+    return this.presentBatteryRead(batteryId, tx);
   }
 
   /** Clear station/bike placement and sync warehouse inventory (offline/faulty keep their status). */
-  async returnToInventory(id: number, ctx: ReadScopeContext): Promise<Battery> {
+  async returnToInventory(id: number, ctx: ReadScopeContext): Promise<BatteryReadView> {
     await this.findOne(id, ctx);
 
     return this.prisma.db.transaction(async (tx) => {
@@ -497,13 +482,10 @@ export class BatteriesService {
           ? 'warehouse'
           : existing.status;
 
-      const battery = await tx.orm.public.Battery.where({ id })
-        .include('station')
-        .include('bike')
-        .update({
-          stationId: null,
-          status: statusAfter,
-        });
+      const battery = await tx.orm.public.Battery.where({ id }).update({
+        stationId: null,
+        status: statusAfter,
+      });
 
       if (!battery) {
         throw new NotFoundException(`Battery with id ${id} not found`);
@@ -518,12 +500,12 @@ export class BatteriesService {
           details: 'return_to_warehouse',
         });
       }
-      return battery;
+      return this.presentBatteryRead(id, tx);
     });
   }
 
-  async remove(id: number, ctx: ReadScopeContext): Promise<Battery> {
-    await this.findOne(id, ctx);
+  async remove(id: number, ctx: ReadScopeContext): Promise<BatteryReadView> {
+    const existing = await this.findOne(id, ctx);
 
     const battery = await this.prisma.db.orm.public.Battery.where({ id }).delete();
 
@@ -531,6 +513,6 @@ export class BatteriesService {
       throw new NotFoundException(`Battery with id ${id} not found`);
     }
 
-    return battery;
+    return existing;
   }
 }

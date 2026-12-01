@@ -6,7 +6,9 @@ import { assertRiderBelongsToOwner } from '../fleet/fleet-rules.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
 import { isUnrestrictedRead } from '../auth/read-scope.js';
 import { BatteriesService } from '../batteries/batteries.service.js';
+import type { BatteryReadView } from '../batteries/battery-read-view.js';
 import { BikesService } from '../bikes/bikes.service.js';
+import type { BikeReadView } from '../bikes/bike-read-view.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type {
   Battery,
@@ -187,7 +189,7 @@ export class InventoryService {
     }
   }
 
-  async issueBike(id: number, data: IssueInventoryBikeDto, ctx: ReadScopeContext): Promise<Bike> {
+  async issueBike(id: number, data: IssueInventoryBikeDto, ctx: ReadScopeContext): Promise<BikeReadView> {
     const item = await this.findOne(id, ctx);
     if (item.kind !== 'bike' || item.bikeId == null) {
       apiBadRequest(InventoryCodes.notBike);
@@ -217,7 +219,7 @@ export class InventoryService {
     id: number,
     data: IssueInventoryBatteryStationDto,
     ctx: ReadScopeContext,
-  ): Promise<Battery> {
+  ): Promise<BatteryReadView> {
     const item = await this.findOne(id, ctx);
     if (item.kind !== 'battery' || item.batteryId == null) {
       apiBadRequest(InventoryCodes.notBattery);
@@ -235,7 +237,7 @@ export class InventoryService {
     id: number,
     data: IssueInventoryBatteryBikeDto,
     ctx: ReadScopeContext,
-  ): Promise<Battery> {
+  ): Promise<BatteryReadView> {
     const item = await this.findOne(id, ctx);
     if (item.kind !== 'battery' || item.batteryId == null) {
       apiBadRequest(InventoryCodes.notBattery);

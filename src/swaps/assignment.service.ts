@@ -8,7 +8,7 @@ import {
 } from '../config/swap-fee.config.js';
 import { SwapsCodes, UploadsCodes } from '../errors/codes.js';
 import { asNumeric } from '../prisma/errors.js';
-import type { SwapStatus } from '../prisma/types.js';
+import type { SwapStatus, SwapTransaction } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { batteryStatusAtStation } from '../batteries/battery-status.js';
 import { AssignBatteryDto } from './assign-battery.dto.js';
@@ -20,6 +20,11 @@ import { requireSwapper } from './require-swapper.js';
 import { statusTimestampsForTransition } from './swap-status-timestamps.js';
 import type { CompleteSwapDto } from './complete-swap.dto.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+import {
+  toSwapOperateView,
+  type SwapBatteryPercentageResult,
+  type SwapOperateView,
+} from './swap-operate-view.js';
 
 type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
 
@@ -38,15 +43,12 @@ export class AssignmentService {
     private readonly uploadsService: UploadsService,
   ) {}
 
-  private swapQuery() {
-    return this.prisma.db.orm.public.SwapTransaction.include('user')
-      .include('bike')
-      .include('station')
-      .include('card')
-      .include('swapper')
-      .include('oldBattery')
-      .include('newBattery')
-      .include('readings');
+  private async getSwapScalarsOrThrow(swapId: number): Promise<SwapTransaction> {
+    const row = await this.prisma.db.orm.public.SwapTransaction.first({ id: swapId });
+    if (!row) {
+      throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
+    }
+    return row;
   }
 
   private assertVerificationPhotoPresent(photoUrl: string | null | undefined): void {
@@ -194,14 +196,7 @@ export class AssignmentService {
         apiBadRequest(SwapsCodes.batteryNotAvailableAtStation);
       }
 
-      const created = await tx.orm.public.SwapTransaction.include('user')
-        .include('bike')
-        .include('station')
-        .include('card')
-        .include('swapper')
-        .include('oldBattery')
-        .include('newBattery')
-        .create({
+      const created = await tx.orm.public.SwapTransaction.create({
           userId: rider.id,
           bikeId: bike.id,
           stationId: station.id,
@@ -241,21 +236,7 @@ export class AssignmentService {
         details: `Battery ${availableBattery.serialNumber} assigned to rider ${rider.id} at station ${station.code}`,
       });
 
-      const recorded = await tx.orm.public.SwapTransaction.include('user')
-        .include('bike')
-        .include('station')
-        .include('card')
-        .include('swapper')
-        .include('oldBattery')
-        .include('newBattery')
-        .include('readings')
-        .first({ id: created.id });
-
-      if (!recorded) {
-        throw new NotFoundException(`Swap transaction with id ${created.id} not found`);
-      }
-
-      return recorded;
+      return created;
     });
 
     return {
@@ -276,7 +257,7 @@ export class AssignmentService {
           currency: riderWallet.currency,
         },
       },
-      swap,
+      swap: toSwapOperateView(swap),
     };
   }
 
@@ -284,18 +265,14 @@ export class AssignmentService {
     swapId: number,
     file: Express.Multer.File | undefined,
     outgoingSocRaw: unknown,
-  ) {
+  ): Promise<SwapBatteryPercentageResult> {
     if (!file) {
       apiBadRequest(UploadsCodes.photoRequired);
     }
 
     const outgoingSoc = parseOperatorSocPercent(outgoingSocRaw);
 
-    const loaded = await this.swapQuery().where({ id: swapId }).first();
-
-    if (!loaded) {
-      throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
-    }
+    const loaded = await this.getSwapScalarsOrThrow(swapId);
 
     if (loaded.status !== 'assigned') {
       apiBadRequest(SwapsCodes.swapPhotoInvalidState);
@@ -338,7 +315,7 @@ export class AssignmentService {
       await recordBatteryReading(tx, swapId, loaded.newBatteryId, 'out', outgoingSoc);
     });
 
-    const updated = await this.swapQuery().where({ id: swapId }).first();
+    const updated = await this.prisma.db.orm.public.SwapTransaction.first({ id: swapId });
 
     if (!updated) {
       throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
@@ -356,7 +333,7 @@ export class AssignmentService {
     });
 
     return {
-      swap: updated,
+      swap: toSwapOperateView(updated),
       feeQuote: {
         ...feeQuote,
         currency: riderWallet.currency,
@@ -369,12 +346,8 @@ export class AssignmentService {
     swapId: number,
     action: 'collected' | 'installed' | 'completed' | 'failed' | 'cancelled',
     dto: CompleteSwapDto = {},
-  ) {
-    const loaded = await this.swapQuery().where({ id: swapId }).first();
-
-    if (!loaded) {
-      throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
-    }
+  ): Promise<SwapOperateView> {
+    const loaded = await this.getSwapScalarsOrThrow(swapId);
 
   if (action === 'collected' || action === 'installed' || action === 'completed') {
       this.assertVerificationPhotoPresent(loaded.batteryPercentagePhotoUrl);
@@ -428,20 +401,11 @@ export class AssignmentService {
         }
       }
 
-      const updatedSwap = await tx.orm.public.SwapTransaction.where({ id: swapId })
-        .include('user')
-        .include('bike')
-        .include('station')
-        .include('card')
-        .include('swapper')
-        .include('oldBattery')
-        .include('newBattery')
-        .include('readings')
-        .update({
-          status: nextStatus,
-          ...(dto.swapperId !== undefined ? { swapperId: dto.swapperId } : {}),
-          ...statusTimestampsForTransition(nextStatus),
-        });
+      const updatedSwap = await tx.orm.public.SwapTransaction.where({ id: swapId }).update({
+        status: nextStatus,
+        ...(dto.swapperId !== undefined ? { swapperId: dto.swapperId } : {}),
+        ...statusTimestampsForTransition(nextStatus),
+      });
 
       if (!updatedSwap) {
         throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
@@ -464,22 +428,13 @@ export class AssignmentService {
         await this.releaseIssuedBattery(tx, updatedSwap);
       }
 
-      const settled = await tx.orm.public.SwapTransaction.where({ id: swapId })
-        .include('user')
-        .include('bike')
-        .include('station')
-        .include('card')
-        .include('swapper')
-        .include('oldBattery')
-        .include('newBattery')
-        .include('readings')
-        .first();
+      const settled = await tx.orm.public.SwapTransaction.first({ id: swapId });
 
       if (!settled) {
         throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
       }
 
-      return settled;
+      return toSwapOperateView(settled);
     });
   }
 

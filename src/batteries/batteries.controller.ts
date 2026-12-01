@@ -22,8 +22,8 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
 import { PERMISSIONS } from '../auth/permission-catalog.js';
 import { RequirePermissions } from '../auth/require-permissions.decorator.js';
-import type { Battery } from '../prisma/types.js';
-import type { BatteryDetail } from './battery-detail.query.js';
+import { BatteryReadDto } from './battery-api.dto.js';
+import type { BatteryReadView } from './battery-read-view.js';
 import { BatteriesService } from './batteries.service.js';
 import { CreateBatteryDto } from './create-battery.dto.js';
 import { UpdateBatteryDto } from './update-battery.dto.js';
@@ -55,12 +55,12 @@ export class BatteriesController {
       'Resolves a unique `serialNumber` (URL-encode special characters). Use before **POST /swaps/assign** to confirm the **incoming** pack on the bike (`incomingBatterySerialNumber`). Outgoing shelf packs come from **GET /stations/:id/available-batteries**. Swappers see shelf inventory at their station, packs **in_use**, or mounted packs on readable bikes.',
   })
   @ApiParam({ name: 'serial', type: String, description: 'Battery serial (unique); encode special characters' })
-  @ApiOkResponse({ description: 'Battery record with station and bike relations' })
+  @ApiOkResponse({ description: 'Battery record (no nested user/owner wallets)', type: BatteryReadDto })
   @ApiNotFoundResponse({ description: 'Battery not found or not visible to this caller' })
   findOneBySerial(
     @Param('serial') serial: string,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<BatteryDetail> {
+  ): Promise<BatteryReadView> {
     return this.batteriesService.findOneBySerial(serial, this.readCtx(user));
   }
 
@@ -68,12 +68,12 @@ export class BatteriesController {
   @RequirePermissions(PERMISSIONS.batteries.read)
   @ApiOperation({ summary: 'Get battery by ID' })
   @ApiParam({ name: 'id', type: Number })
-  @ApiOkResponse({ description: 'Battery record' })
+  @ApiOkResponse({ description: 'Battery record (no nested user/owner wallets)', type: BatteryReadDto })
   @ApiNotFoundResponse({ description: 'Battery not found' })
   findOne(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<BatteryDetail> {
+  ): Promise<BatteryReadView> {
     return this.batteriesService.findOne(id, this.readCtx(user));
   }
 
@@ -81,7 +81,7 @@ export class BatteriesController {
   @RequirePermissions(PERMISSIONS.batteries.write)
   @ApiOperation({ summary: 'Create a battery' })
   @ApiCreatedResponse({ description: 'Created battery' })
-  create(@Body() createBatteryDto: CreateBatteryDto): Promise<Battery> {
+  create(@Body() createBatteryDto: CreateBatteryDto): Promise<BatteryReadView> {
     return this.batteriesService.create(createBatteryDto);
   }
 
@@ -95,7 +95,7 @@ export class BatteriesController {
     @Param('id', ParseIntPipe) id: number,
     @Body() updateBatteryDto: UpdateBatteryDto,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<Battery> {
+  ): Promise<BatteryReadView> {
     return this.batteriesService.update(id, updateBatteryDto, this.readCtx(user));
   }
 
@@ -105,7 +105,7 @@ export class BatteriesController {
   @ApiParam({ name: 'id', type: Number })
   @ApiOkResponse({ description: 'Deleted battery' })
   @ApiNotFoundResponse({ description: 'Battery not found' })
-  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<Battery> {
+  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<BatteryReadView> {
     return this.batteriesService.remove(id, this.readCtx(user));
   }
 }

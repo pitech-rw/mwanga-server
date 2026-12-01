@@ -7,6 +7,7 @@ import { cardIdsSeenAtStation } from '../auth/swapper-station-assets.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { NfcCard } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
+import { toCardReadView, type CardReadView } from './card-read-view.js';
 import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import { CreateCardDto } from './create-card.dto.js';
 import { UpdateCardDto } from './update-card.dto.js';
@@ -19,16 +20,20 @@ export class CardsService {
     return this.prisma.db.orm.public.NfcCard.include('user');
   }
 
-  async findAll(ctx: ReadScopeContext) {
+  private mapCards(rows: Awaited<ReturnType<ReturnType<typeof this.cardQuery>['all']>>): CardReadView[] {
+    return rows.map((row) => toCardReadView(row));
+  }
+
+  async findAll(ctx: ReadScopeContext): Promise<CardReadView[]> {
     const scope = cardReadScope(ctx);
     const ordered = this.cardQuery().orderBy((card) => card.createdAt.desc());
 
     if (scope.mode === 'unrestricted') {
-      return ordered.all();
+      return this.mapCards(await ordered.all());
     }
 
     if (scope.mode === 'agent') {
-      return ordered.where({ userId: scope.userId }).all();
+      return this.mapCards(await ordered.where({ userId: scope.userId }).all());
     }
 
     const own = await this.cardQuery().where({ userId: scope.userId }).all();
@@ -44,10 +49,10 @@ export class CardsService {
       }
     }
 
-    return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return this.mapCards([...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()));
   }
 
-  async findOne(id: number, ctx: ReadScopeContext) {
+  async findOne(id: number, ctx: ReadScopeContext): Promise<CardReadView> {
     const card = await this.cardQuery().first({ id });
 
     if (!card) {
@@ -55,39 +60,50 @@ export class CardsService {
     }
 
     const scope = cardReadScope(ctx);
+    const view = toCardReadView(card);
+
     if (scope.mode === 'unrestricted') {
-      return card;
+      return view;
     }
     if (scope.mode === 'agent') {
       if (card.userId !== scope.userId) {
         denyOrNotFoundForScopedRead(ctx, 'not_owner');
       }
-      return card;
+      return view;
     }
 
     if (card.userId === scope.userId) {
-      return card;
+      return view;
     }
 
     const seenIds = await cardIdsSeenAtStation(this.prisma, scope.stationId);
     if (!seenIds.includes(card.id)) {
       denyOrNotFoundForScopedRead(ctx, 'wrong_station');
     }
-    return card;
+    return view;
   }
 
-  async create(data: CreateCardDto): Promise<NfcCard> {
+  private async presentCard(id: number): Promise<CardReadView> {
+    const row = await this.cardQuery().first({ id });
+    if (!row) {
+      throw new NotFoundException(`NFC card with id ${id} not found`);
+    }
+    return toCardReadView(row);
+  }
+
+  async create(data: CreateCardDto): Promise<CardReadView> {
     if (data.userId != null) {
       await assertUserActiveForAssignment(this.prisma, data.userId);
     }
     try {
-      return await this.prisma.db.orm.public.NfcCard.include('user').create({
+      const created = await this.prisma.db.orm.public.NfcCard.create({
         token: data.token,
         serialNumber: data.serialNumber,
         type: data.type,
         status: data.status ?? 'active',
         userId: data.userId,
       });
+      return this.presentCard(created.id);
     } catch (error) {
       if (isUniqueViolation(error)) {
         apiBadRequest(CardsCodes.duplicateCard);
@@ -97,7 +113,7 @@ export class CardsService {
     }
   }
 
-  async update(id: number, data: UpdateCardDto, ctx: ReadScopeContext): Promise<NfcCard> {
+  async update(id: number, data: UpdateCardDto, ctx: ReadScopeContext): Promise<CardReadView> {
     await this.findOne(id, ctx);
 
     if (data.userId != null) {
@@ -105,9 +121,7 @@ export class CardsService {
     }
 
     try {
-      const card = await this.prisma.db.orm.public.NfcCard.where({ id })
-        .include('user')
-        .update(
+      const card = await this.prisma.db.orm.public.NfcCard.where({ id }).update(
           withoutUndefined({
             token: data.token,
             serialNumber: data.serialNumber,
@@ -122,7 +136,7 @@ export class CardsService {
         throw new NotFoundException(`NFC card with id ${id} not found`);
       }
 
-      return card;
+      return this.presentCard(id);
     } catch (error) {
       if (isUniqueViolation(error)) {
         apiBadRequest(CardsCodes.duplicateCard);
@@ -132,8 +146,8 @@ export class CardsService {
     }
   }
 
-  async remove(id: number, ctx: ReadScopeContext): Promise<NfcCard> {
-    await this.findOne(id, ctx);
+  async remove(id: number, ctx: ReadScopeContext): Promise<CardReadView> {
+    const existing = await this.findOne(id, ctx);
 
     const card = await this.prisma.db.orm.public.NfcCard.where({ id }).delete();
 
@@ -141,6 +155,6 @@ export class CardsService {
       throw new NotFoundException(`NFC card with id ${id} not found`);
     }
 
-    return card;
+    return existing;
   }
 }

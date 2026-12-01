@@ -133,7 +133,7 @@ export class AssignBatteryResponseDto {
 
   @ApiProperty({
     type: SwapTransactionAssignViewDto,
-    description: 'Full swap entity with user, bike, station, batteries, and readings relations',
+    description: 'Swap row fields needed for the operate workflow (no nested relations)',
   })
   swap!: SwapTransactionAssignViewDto;
 }
@@ -160,7 +160,8 @@ export class SwapBatteryPercentageUploadDto {
 export class SwapBatteryPercentageResponseDto {
   @ApiProperty({
     type: SwapTransactionAssignViewDto,
-    description: 'Swap with `batteryPercentagePhotoUrl` and finalized `fee`',
+    description:
+      'Operate swap row only (`batteryPercentagePhotoUrl`, finalized `fee`, IDs) — no nested user/bike/station relations',
   })
   swap!: SwapTransactionAssignViewDto;
 

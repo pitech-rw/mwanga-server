@@ -101,7 +101,7 @@ export class InventoryController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: IssueInventoryBikeDto,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<Bike> {
+  ): Promise<import('../bikes/bike-read-view.js').BikeReadView> {
     return this.inventoryService.issueBike(id, body, this.readCtx(user));
   }
 
@@ -113,7 +113,7 @@ export class InventoryController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: IssueInventoryBatteryStationDto,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<Battery> {
+  ): Promise<import('../batteries/battery-read-view.js').BatteryReadView> {
     return this.inventoryService.issueBatteryToStation(id, body, this.readCtx(user));
   }
 
@@ -125,7 +125,7 @@ export class InventoryController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: IssueInventoryBatteryBikeDto,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<Battery> {
+  ): Promise<import('../batteries/battery-read-view.js').BatteryReadView> {
     return this.inventoryService.issueBatteryToBike(id, body, this.readCtx(user));
   }
 

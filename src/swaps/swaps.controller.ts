@@ -29,7 +29,8 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { PERMISSIONS } from '../auth/permission-catalog.js';
 import { RequirePermissions } from '../auth/require-permissions.decorator.js';
-import type { SwapTransaction } from '../prisma/types.js';
+import type { SwapReadView } from './swap-read-view.js';
+import type { SwapOperateView } from './swap-operate-view.js';
 import { AssignBatteryDto } from './assign-battery.dto.js';
 import { AssignmentService } from './assignment.service.js';
 import { CompleteSwapDto } from './complete-swap.dto.js';
@@ -163,7 +164,7 @@ export class SwapsController {
   @RequirePermissions(PERMISSIONS.swaps.read)
   @ApiOperation({ summary: 'List all swap transactions' })
   @ApiOkResponse({ description: 'All swaps' })
-  findAll(@CurrentUser() user: AuthenticatedUser): Promise<SwapTransaction[]> {
+  findAll(@CurrentUser() user: AuthenticatedUser): Promise<SwapReadView[]> {
     return this.swapsService.findAll(this.readCtx(user));
   }
 
@@ -176,7 +177,7 @@ export class SwapsController {
   findOne(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<SwapTransaction> {
+  ): Promise<SwapReadView> {
     return this.swapsService.findOne(id, this.readCtx(user));
   }
 
@@ -184,7 +185,7 @@ export class SwapsController {
   @RequirePermissions(PERMISSIONS.swaps.write)
   @ApiOperation({ summary: 'Create a swap transaction (manual / admin)' })
   @ApiCreatedResponse({ description: 'Created swap' })
-  create(@Body() createSwapDto: CreateSwapDto): Promise<SwapTransaction> {
+  create(@Body() createSwapDto: CreateSwapDto): Promise<SwapReadView> {
     return this.swapsService.create(createSwapDto);
   }
 
@@ -198,7 +199,7 @@ export class SwapsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() updateSwapDto: UpdateSwapDto,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<SwapTransaction> {
+  ): Promise<SwapReadView> {
     return this.swapsService.update(id, updateSwapDto, this.readCtx(user));
   }
 
@@ -208,7 +209,7 @@ export class SwapsController {
   @ApiParam({ name: 'id', type: Number })
   @ApiOkResponse({ description: 'Deleted swap' })
   @ApiNotFoundResponse({ description: 'Swap not found' })
-  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<SwapTransaction> {
+  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<SwapOperateView> {
     return this.swapsService.remove(id, this.readCtx(user));
   }
 }

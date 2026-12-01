@@ -11,6 +11,49 @@ export class BatteryReadStationDto {
   name!: string;
 }
 
+export class BatteryReadRiderWalletDto {
+  @ApiProperty()
+  id!: number;
+
+  @ApiProperty({ example: 150.25 })
+  balance!: number;
+
+  @ApiProperty({ example: 'KES' })
+  currency!: string;
+}
+
+export class BatteryReadRiderDto {
+  @ApiProperty()
+  id!: number;
+
+  @ApiProperty()
+  username!: string;
+
+  @ApiProperty({ nullable: true })
+  firstName!: string | null;
+
+  @ApiProperty({ nullable: true })
+  lastName!: string | null;
+
+  @ApiProperty({ description: 'Display name (first + last, else username)' })
+  name!: string;
+
+  @ApiProperty()
+  type!: string;
+
+  @ApiProperty({ nullable: true })
+  email!: string | null;
+
+  @ApiProperty({ nullable: true })
+  phone!: string | null;
+
+  @ApiProperty({ nullable: true })
+  stationId!: number | null;
+
+  @ApiProperty({ type: BatteryReadRiderWalletDto, nullable: true })
+  riderWallet!: BatteryReadRiderWalletDto | null;
+}
+
 export class BatteryReadBikeDto {
   @ApiProperty()
   id!: number;
@@ -86,4 +129,12 @@ export class BatteryReadDto {
     description: 'Bike this pack is mounted on, when `status` is `in_use`',
   })
   bike!: BatteryReadBikeDto | null;
+
+  @ApiPropertyOptional({
+    type: BatteryReadRiderDto,
+    nullable: true,
+    description:
+      'Rider on the mounted bike (`name`, `riderWallet.balance`). Set on **GET /batteries/serial/:serial**; otherwise `null`.',
+  })
+  rider!: BatteryReadRiderDto | null;
 }

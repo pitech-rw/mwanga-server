@@ -7,7 +7,7 @@ import { batteryReadFilter, isUnrestrictedRead } from '../auth/read-scope.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { Battery } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
-import { buildBatteryReadQuery } from './battery-read.query.js';
+import { buildBatteryReadQuery, buildBatterySerialReadQuery } from './battery-read.query.js';
 import { toBatteryReadView, type BatteryReadView } from './battery-read-view.js';
 import { batteryStatusAtStation } from './battery-status.js';
 import {
@@ -131,7 +131,7 @@ export class BatteriesService {
     // Confirm caller may use battery reads (swapper station / role gate)
     batteryReadFilter(ctx);
 
-    const battery = await this.batteryReadQuery().first({ serialNumber: normalized });
+    const battery = await buildBatterySerialReadQuery(this.prisma.db).first({ serialNumber: normalized });
 
     if (!battery) {
       throw new NotFoundException('No battery found with this serial number');

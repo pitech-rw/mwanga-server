@@ -11,6 +11,8 @@ import {
   buildBatteryDetailQuery,
   type BatteryDetail,
 } from './battery-detail.query.js';
+import { buildBatteryReadQuery } from './battery-read.query.js';
+import { toBatteryReadView, type BatteryReadView } from './battery-read-view.js';
 import { batteryStatusAtStation } from './battery-status.js';
 import {
   batteryBelongsInInventory,
@@ -37,6 +39,10 @@ export class BatteriesService {
 
   private batteryQuery() {
     return buildBatteryDetailQuery(this.prisma.db);
+  }
+
+  private batteryReadQuery() {
+    return buildBatteryReadQuery(this.prisma.db);
   }
 
   /** Prefer rider wallet; fall back to fleet owner wallet on `bike.wallet`. */
@@ -106,8 +112,8 @@ export class BatteriesService {
     return rows.map((row) => this.withBikeWallet(row));
   }
 
-  async findOne(id: number, ctx: ReadScopeContext) {
-    const battery = await this.batteryQuery().first({ id });
+  async findOne(id: number, ctx: ReadScopeContext): Promise<BatteryReadView> {
+    const battery = await this.batteryReadQuery().first({ id });
 
     if (!battery) {
       throw new NotFoundException(`Battery with id ${id} not found`);
@@ -122,10 +128,10 @@ export class BatteriesService {
       throw err;
     }
 
-    return this.withBikeWallet(battery);
+    return toBatteryReadView(battery);
   }
 
-  async findOneBySerial(serialNumber: string, ctx: ReadScopeContext): Promise<BatteryDetail> {
+  async findOneBySerial(serialNumber: string, ctx: ReadScopeContext): Promise<BatteryReadView> {
     const normalized = serialNumber.trim();
     if (normalized === '') {
       apiBadRequest(BatteriesCodes.serialQueryRequired);
@@ -134,7 +140,7 @@ export class BatteriesService {
     // Confirm caller may use battery reads (swapper station / role gate)
     batteryReadFilter(ctx);
 
-    const battery = await this.batteryQuery().first({ serialNumber: normalized });
+    const battery = await this.batteryReadQuery().first({ serialNumber: normalized });
 
     if (!battery) {
       throw new NotFoundException('No battery found with this serial number');
@@ -142,7 +148,7 @@ export class BatteriesService {
 
     await this.assertCanReadBattery(battery, ctx);
 
-    return this.withBikeWallet(battery);
+    return toBatteryReadView(battery);
   }
 
   async create(data: CreateBatteryDto): Promise<Battery> {

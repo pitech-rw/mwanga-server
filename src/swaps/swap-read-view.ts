@@ -1,47 +1,13 @@
-import { toUserSummary, type UserSummary } from '../api/user-summary.js';
+import { toUserSummary } from '../api/user-summary.js';
+import {
+  toRiderSummary,
+  type RiderSummary,
+  type RiderWalletSummary,
+} from '../api/rider-summary.js';
 import type { SwapReadRow } from './swap-read.query.js';
 import { toSwapOperateView, type SwapOperateView } from './swap-operate-view.js';
 
-export type SwapRiderWalletSummary = {
-  id: number;
-  balance: number;
-  currency: string;
-};
-
-export type SwapRiderSummary = UserSummary & {
-  name: string;
-  riderWallet: SwapRiderWalletSummary | null;
-};
-
-function num(value: unknown): number {
-  return typeof value === 'number' ? value : Number(value);
-}
-
-function userDisplayName(user: Pick<UserSummary, 'firstName' | 'lastName' | 'username'>): string {
-  const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
-  return name || user.username;
-}
-
-function toSwapRiderSummary(user: SwapReadRow['user']): SwapRiderSummary | null {
-  const summary = toUserSummary(user);
-  if (!summary) {
-    return null;
-  }
-
-  const wallet = user?.riderWallet;
-
-  return {
-    ...summary,
-    name: userDisplayName(summary),
-    riderWallet: wallet
-      ? {
-          id: wallet.id,
-          balance: num(wallet.balance),
-          currency: wallet.currency,
-        }
-      : null,
-  };
-}
+export type { RiderSummary as SwapRiderSummary, RiderWalletSummary as SwapRiderWalletSummary };
 
 export type SwapBatterySummary = {
   id: number;
@@ -85,7 +51,7 @@ export type SwapReadView = SwapOperateView & {
   completedAt: Date | null;
   failedAt: Date | null;
   cancelledAt: Date | null;
-  rider: SwapRiderSummary | null;
+  rider: RiderSummary | null;
   swapper: ReturnType<typeof toUserSummary>;
   station: SwapStationSummary | null;
   bike: SwapBikeSummary | null;
@@ -112,7 +78,7 @@ export function toSwapReadView(row: SwapReadRow): SwapReadView {
     completedAt: row.completedAt,
     failedAt: row.failedAt,
     cancelledAt: row.cancelledAt,
-    rider: toSwapRiderSummary(row.user),
+    rider: toRiderSummary(row.user),
     swapper: toUserSummary(row.swapper),
     station: row.station
       ? { id: row.station.id, code: row.station.code, name: row.station.name }

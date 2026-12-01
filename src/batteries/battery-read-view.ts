@@ -1,5 +1,6 @@
+import { toRiderSummary, type RiderSummary } from '../api/rider-summary.js';
 import type { BatteryStatus } from '../prisma/types.js';
-import type { BatteryReadRow } from './battery-read.query.js';
+import type { BatteryReadRow, BatterySerialReadRow } from './battery-read.query.js';
 
 export type BatteryReadStationView = {
   id: number;
@@ -34,6 +35,8 @@ export type BatteryReadView = {
   updatedAt: Date;
   station: BatteryReadStationView | null;
   bike: BatteryReadBikeView | null;
+  /** Populated on **GET /batteries/serial/:serial** when the pack is on a bike with a rider. */
+  rider: RiderSummary | null;
 };
 
 function numOrNull(value: unknown): number | null {
@@ -44,7 +47,15 @@ function numOrNull(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function toBatteryReadView(row: BatteryReadRow): BatteryReadView {
+function riderFromMountedBike(bike: BatteryReadRow['bike'] | BatterySerialReadRow['bike']): RiderSummary | null {
+  if (!bike || !('user' in bike)) {
+    return null;
+  }
+  const user = (bike as BatterySerialReadRow['bike'])?.user;
+  return toRiderSummary(user);
+}
+
+export function toBatteryReadView(row: BatteryReadRow | BatterySerialReadRow): BatteryReadView {
   const station = row.station;
   const bike = row.bike;
 
@@ -81,5 +92,6 @@ export function toBatteryReadView(row: BatteryReadRow): BatteryReadView {
           ownerId: bike.ownerId,
         }
       : null,
+    rider: riderFromMountedBike(bike),
   };
 }

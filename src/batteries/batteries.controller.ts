@@ -55,7 +55,10 @@ export class BatteriesController {
       'Resolves a unique `serialNumber` (URL-encode special characters). Use before **POST /swaps/assign** to confirm the **incoming** pack on the bike (`incomingBatterySerialNumber`). Outgoing shelf packs come from **GET /stations/:id/available-batteries**. Swappers see shelf inventory at their station, packs **in_use**, or mounted packs on readable bikes.',
   })
   @ApiParam({ name: 'serial', type: String, description: 'Battery serial (unique); encode special characters' })
-  @ApiOkResponse({ description: 'Battery record (no nested user/owner wallets)', type: BatteryReadDto })
+  @ApiOkResponse({
+    description: 'Battery record; includes mounted-bike `rider` (name + wallet balance) when applicable',
+    type: BatteryReadDto,
+  })
   @ApiNotFoundResponse({ description: 'Battery not found or not visible to this caller' })
   findOneBySerial(
     @Param('serial') serial: string,

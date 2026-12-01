@@ -8,7 +8,7 @@ import {
 } from '../config/swap-fee.config.js';
 import { SwapsCodes, UploadsCodes } from '../errors/codes.js';
 import { asNumeric } from '../prisma/errors.js';
-import type { SwapStatus } from '../prisma/types.js';
+import type { SwapStatus, SwapTransaction } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { batteryStatusAtStation } from '../batteries/battery-status.js';
 import { AssignBatteryDto } from './assign-battery.dto.js';
@@ -20,7 +20,10 @@ import { requireSwapper } from './require-swapper.js';
 import { statusTimestampsForTransition } from './swap-status-timestamps.js';
 import type { CompleteSwapDto } from './complete-swap.dto.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import { toSwapOperateView } from './swap-operate-view.js';
+import {
+  toSwapOperateView,
+  type SwapBatteryPercentageResult,
+} from './swap-operate-view.js';
 
 type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
 
@@ -48,6 +51,14 @@ export class AssignmentService {
       .include('oldBattery')
       .include('newBattery')
       .include('readings');
+  }
+
+  private async getSwapScalarsOrThrow(swapId: number): Promise<SwapTransaction> {
+    const row = await this.prisma.db.orm.public.SwapTransaction.first({ id: swapId });
+    if (!row) {
+      throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
+    }
+    return row;
   }
 
   private assertVerificationPhotoPresent(photoUrl: string | null | undefined): void {
@@ -264,18 +275,14 @@ export class AssignmentService {
     swapId: number,
     file: Express.Multer.File | undefined,
     outgoingSocRaw: unknown,
-  ) {
+  ): Promise<SwapBatteryPercentageResult> {
     if (!file) {
       apiBadRequest(UploadsCodes.photoRequired);
     }
 
     const outgoingSoc = parseOperatorSocPercent(outgoingSocRaw);
 
-    const loaded = await this.swapQuery().where({ id: swapId }).first();
-
-    if (!loaded) {
-      throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
-    }
+    const loaded = await this.getSwapScalarsOrThrow(swapId);
 
     if (loaded.status !== 'assigned') {
       apiBadRequest(SwapsCodes.swapPhotoInvalidState);

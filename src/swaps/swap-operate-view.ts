@@ -34,3 +34,20 @@ export function toSwapOperateView(row: SwapTransaction): SwapOperateView {
     newBatteryId: row.newBatteryId,
   };
 }
+
+export type SwapFeeQuoteFinalized = {
+  fullBatteryFee: number;
+  incomingSoc: number;
+  outgoingSoc: number;
+  incomingValue: number;
+  outgoingValue: number;
+  fee: number;
+  currency: string;
+  feeFinalized: true;
+};
+
+/** **POST /swaps/:id/battery-percentage** — no nested user/bike/station relations. */
+export type SwapBatteryPercentageResult = {
+  swap: SwapOperateView;
+  feeQuote: SwapFeeQuoteFinalized;
+};

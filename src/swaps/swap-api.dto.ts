@@ -160,7 +160,8 @@ export class SwapBatteryPercentageUploadDto {
 export class SwapBatteryPercentageResponseDto {
   @ApiProperty({
     type: SwapTransactionAssignViewDto,
-    description: 'Swap with `batteryPercentagePhotoUrl` and finalized `fee`',
+    description:
+      'Operate swap row only (`batteryPercentagePhotoUrl`, finalized `fee`, IDs) — no nested user/bike/station relations',
   })
   swap!: SwapTransactionAssignViewDto;
 

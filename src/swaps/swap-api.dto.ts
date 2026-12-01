@@ -133,7 +133,7 @@ export class AssignBatteryResponseDto {
 
   @ApiProperty({
     type: SwapTransactionAssignViewDto,
-    description: 'Full swap entity with user, bike, station, batteries, and readings relations',
+    description: 'Swap row fields needed for the operate workflow (no nested relations)',
   })
   swap!: SwapTransactionAssignViewDto;
 }

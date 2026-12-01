@@ -1,3 +1,4 @@
+import type { BatteryStatus } from '../prisma/types.js';
 import type { BatteryReadRow } from './battery-read.query.js';
 
 export type BatteryReadStationView = {
@@ -23,7 +24,7 @@ export type BatteryReadView = {
   model: string | null;
   capacity: number | null;
   batteryType: string;
-  status: string;
+  status: BatteryStatus;
   soc: number;
   soh: number;
   cycleCount: number;
@@ -55,7 +56,7 @@ export function toBatteryReadView(row: BatteryReadRow): BatteryReadView {
     model: row.model,
     capacity: numOrNull(row.capacity),
     batteryType: row.batteryType,
-    status: row.status,
+    status: row.status as BatteryStatus,
     soc: row.soc,
     soh: row.soh,
     cycleCount: row.cycleCount,

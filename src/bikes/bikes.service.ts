@@ -9,6 +9,8 @@ import { bikeIdsSeenAtStation } from '../auth/swapper-station-assets.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { Bike } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
+import { buildBikeReadQuery } from './bike-read.query.js';
+import { toBikeReadView, type BikeReadView } from './bike-read-view.js';
 import {
   assertBikeMayReturnToWarehouse,
   bikeBelongsInInventory,
@@ -19,6 +21,8 @@ import { CreateBikeDto } from './create-bike.dto.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateBikeDto } from './update-bike.dto.js';
 
+type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
+
 @Injectable()
 export class BikesService {
   constructor(
@@ -26,18 +30,27 @@ export class BikesService {
     private readonly uploadsService: UploadsService,
   ) {}
 
-  private bikeQuery() {
-    return this.prisma.db.orm.public.Bike.include('user')
-      .include('owner')
-      .include('currentBattery');
+  private bikeReadQuery(client: typeof this.prisma.db | Tx = this.prisma.db) {
+    return buildBikeReadQuery(client);
   }
 
-  async findAll(ctx: ReadScopeContext) {
+  private async presentBikeRead(
+    id: number,
+    client: typeof this.prisma.db | Tx = this.prisma.db,
+  ): Promise<BikeReadView> {
+    const row = await this.bikeReadQuery(client).first({ id });
+    if (!row) {
+      throw new NotFoundException(`Bike with id ${id} not found`);
+    }
+    return toBikeReadView(row);
+  }
+
+  async findAll(ctx: ReadScopeContext): Promise<BikeReadView[]> {
     const scope = bikeReadScope(ctx);
-    const ordered = this.bikeQuery().orderBy((bike) => bike.createdAt.desc());
+    const ordered = this.bikeReadQuery().orderBy((bike) => bike.createdAt.desc());
 
     if (scope.mode === 'unrestricted') {
-      return ordered.all();
+      return (await ordered.all()).map((bike) => toBikeReadView(bike));
     }
 
     if (scope.mode === 'fleet') {
@@ -46,31 +59,31 @@ export class BikesService {
         scope.actorUserId,
         scope.actorType,
       );
-      return ordered.where({ ownerId }).all();
+      return (await ordered.where({ ownerId }).all()).map((bike) => toBikeReadView(bike));
     }
 
     if (scope.mode === 'agent') {
-      return ordered.where({ userId: scope.userId }).all();
+      return (await ordered.where({ userId: scope.userId }).all()).map((bike) => toBikeReadView(bike));
     }
 
-    const own = await this.bikeQuery().where({ userId: scope.userId }).all();
+    const own = await this.bikeReadQuery().where({ userId: scope.userId }).all();
     const seenIds = await bikeIdsSeenAtStation(this.prisma, scope.stationId);
     const byId = new Map(own.map((bike) => [bike.id, bike]));
 
     for (const bikeId of seenIds) {
       if (!byId.has(bikeId)) {
-        const row = await this.bikeQuery().first({ id: bikeId });
+        const row = await this.bikeReadQuery().first({ id: bikeId });
         if (row) {
           byId.set(bikeId, row);
         }
       }
     }
 
-    return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return [...byId.values()].map((bike) => toBikeReadView(bike)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
-  async findOne(id: number, ctx: ReadScopeContext) {
-    const bike = await this.bikeQuery().first({ id });
+  async findOne(id: number, ctx: ReadScopeContext): Promise<BikeReadView> {
+    const bike = await this.bikeReadQuery().first({ id });
 
     if (!bike) {
       throw new NotFoundException(`Bike with id ${id} not found`);
@@ -78,7 +91,7 @@ export class BikesService {
 
     const scope = bikeReadScope(ctx);
     if (scope.mode === 'unrestricted') {
-      return bike;
+      return toBikeReadView(bike);
     }
     if (scope.mode === 'fleet') {
       const ownerId = await resolveFleetOwnerId(
@@ -89,28 +102,28 @@ export class BikesService {
       if (bike.ownerId !== ownerId) {
         denyOrNotFoundForScopedRead(ctx, 'not_owner');
       }
-      return bike;
+      return toBikeReadView(bike);
     }
 
     if (scope.mode === 'agent') {
       if (bike.userId !== scope.userId) {
         denyOrNotFoundForScopedRead(ctx, 'not_owner');
       }
-      return bike;
+      return toBikeReadView(bike);
     }
 
     if (bike.userId === scope.userId) {
-      return bike;
+      return toBikeReadView(bike);
     }
 
     const seenIds = await bikeIdsSeenAtStation(this.prisma, scope.stationId);
     if (!seenIds.includes(bike.id)) {
       denyOrNotFoundForScopedRead(ctx, 'wrong_station');
     }
-    return bike;
+    return toBikeReadView(bike);
   }
 
-  async create(data: CreateBikeDto): Promise<Bike> {
+  async create(data: CreateBikeDto): Promise<BikeReadView> {
     if (data.userId != null && data.ownerId == null) {
       apiBadRequest(BikesCodes.assignOwnerBeforeRider);
     }
@@ -143,10 +156,7 @@ export class BikesService {
 
     try {
       return await this.prisma.db.transaction(async (tx) => {
-        const bike = await tx.orm.public.Bike.include('user')
-          .include('owner')
-          .include('currentBattery')
-          .create({
+        const bike = await tx.orm.public.Bike.create({
             plateNumber: data.plateNumber,
             chassisNumber: data.chassisNumber,
             serialNumber: data.serialNumber,
@@ -160,7 +170,7 @@ export class BikesService {
 
         await syncBikeInventory(tx, bike);
 
-        return bike;
+        return this.presentBikeRead(bike.id, tx);
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -171,7 +181,7 @@ export class BikesService {
     }
   }
 
-  async update(id: number, data: UpdateBikeDto, ctx: ReadScopeContext): Promise<Bike> {
+  async update(id: number, data: UpdateBikeDto, ctx: ReadScopeContext): Promise<BikeReadView> {
     const existing = await this.findOne(id, ctx);
     const previousImage = existing.image;
 
@@ -222,11 +232,7 @@ export class BikesService {
           await assertBikeMayReturnToWarehouse(tx, existing);
         }
 
-        const updated = await tx.orm.public.Bike.include('user')
-          .include('owner')
-          .include('currentBattery')
-          .where({ id })
-          .update(
+        const updated = await tx.orm.public.Bike.where({ id }).update(
             withoutUndefined({
               plateNumber: data.plateNumber,
               chassisNumber: data.chassisNumber,
@@ -245,7 +251,7 @@ export class BikesService {
         }
 
         await syncBikeInventory(tx, updated);
-        return updated;
+        return this.presentBikeRead(id, tx);
       });
 
       if (data.image !== undefined) {
@@ -262,7 +268,7 @@ export class BikesService {
     }
   }
 
-  async remove(id: number, ctx: ReadScopeContext): Promise<Bike> {
+  async remove(id: number, ctx: ReadScopeContext): Promise<BikeReadView> {
     const existing = await this.findOne(id, ctx);
 
     const bike = await this.prisma.db.orm.public.Bike.where({ id }).delete();
@@ -273,6 +279,6 @@ export class BikesService {
 
     this.uploadsService.deleteStoredImageUrlBestEffort(existing.image);
 
-    return bike;
+    return existing;
   }
 }

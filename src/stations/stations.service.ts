@@ -6,6 +6,15 @@ import { denyOrNotFoundForScopedRead, stationReadFilter } from '../auth/read-sco
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { Station } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
+import { buildSwapReadQuery } from '../swaps/swap-read.query.js';
+import { toSwapReadView } from '../swaps/swap-read-view.js';
+import {
+  toStationBatterySummary,
+  toStationDetailView,
+  toStationListView,
+  type StationDetailView,
+  type StationListView,
+} from './station-read-view.js';
 import { CreateStationDto } from './create-station.dto.js';
 import { formatStationCode, nextStationSequenceFromCodes } from './station-code.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -34,25 +43,25 @@ export class StationsService {
   }
 
   private async stationTransactions(stationId: number) {
-    return this.prisma.db.orm.public.SwapTransaction.include('user')
-      .include('bike')
+    const rows = await buildSwapReadQuery(this.prisma.db)
       .where({ stationId })
       .orderBy((swap) => swap.createdAt.desc())
       .all();
+    return rows.map((row) => toSwapReadView(row));
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<Station[]> {
+  async findAll(ctx: ReadScopeContext): Promise<StationListView[]> {
     const filter = stationReadFilter(ctx);
 
     const ordered = this.stationListQuery().orderBy(
       (station) => station.createdAt.desc(),
     );
 
-    if (filter.unrestricted) {
-      return ordered.all();
-    }
+    const rows = filter.unrestricted
+      ? await ordered.all()
+      : await ordered.where({ id: filter.stationId }).all();
 
-    return ordered.where({ id: filter.stationId }).all();
+    return rows.map((station) => toStationListView(station));
   }
 
   async findAvailableBatteries(
@@ -78,10 +87,8 @@ export class StationsService {
     }));
   }
 
-  async findOne(id: number, ctx: ReadScopeContext): Promise<Station> {
-    const station = await this.prisma.db.orm.public.Station.include('operators')
-      .include('batteries')
-      .first({ id });
+  async findOne(id: number, ctx: ReadScopeContext): Promise<StationDetailView> {
+    const station = await this.prisma.db.orm.public.Station.include('operators').first({ id });
 
     if (!station) {
       throw new NotFoundException(`Station with id ${id} not found`);
@@ -92,8 +99,18 @@ export class StationsService {
       denyOrNotFoundForScopedRead(ctx, 'wrong_station');
     }
 
-    const transactions = await this.stationTransactions(id);
-    return Object.assign(station, { transactions });
+    const [batteries, transactions] = await Promise.all([
+      this.prisma.db.orm.public.Battery.where({ stationId: id })
+        .orderBy([(battery) => battery.serialNumber.asc()])
+        .all(),
+      this.stationTransactions(id),
+    ]);
+
+    return toStationDetailView(
+      station,
+      batteries.map((battery) => toStationBatterySummary(battery)),
+      transactions,
+    );
   }
 
   async previewNextCode(ctx: ReadScopeContext): Promise<{ code: string }> {
@@ -104,12 +121,12 @@ export class StationsService {
     return { code };
   }
 
-  async create(data: CreateStationDto): Promise<Station> {
+  async create(data: CreateStationDto): Promise<StationListView> {
     for (let attempt = 0; attempt < CREATE_CODE_MAX_ATTEMPTS; attempt++) {
       const code = await this.allocateNextStationCode();
 
       try {
-        return await this.prisma.db.orm.public.Station.create({
+        const created = await this.prisma.db.orm.public.Station.create({
           code,
           name: data.name,
           address: data.address,
@@ -120,6 +137,7 @@ export class StationsService {
           model: data.model,
           photo: data.photo,
         });
+        return toStationListView(created);
       } catch (error) {
         if (isUniqueViolation(error) && attempt < CREATE_CODE_MAX_ATTEMPTS - 1) {
           continue;
@@ -136,7 +154,7 @@ export class StationsService {
     apiBadRequest(StationsCodes.uniqueCodeFailed);
   }
 
-  async update(id: number, data: UpdateStationDto, ctx: ReadScopeContext): Promise<Station> {
+  async update(id: number, data: UpdateStationDto, ctx: ReadScopeContext): Promise<StationListView> {
     const existing = await this.findOne(id, ctx);
     const previousPhoto = existing.photo;
 
@@ -162,7 +180,10 @@ export class StationsService {
         this.uploadsService.replaceStoredImageUrl(previousPhoto, data.photo);
       }
 
-      return station;
+      const withOperators = await this.prisma.db.orm.public.Station.include('operators').first({
+        id: station.id,
+      });
+      return toStationListView(withOperators ?? station);
     } catch (error) {
       if (isUniqueViolation(error)) {
         apiBadRequest(StationsCodes.duplicateCode);
@@ -172,7 +193,7 @@ export class StationsService {
     }
   }
 
-  async remove(id: number, ctx: ReadScopeContext): Promise<Station> {
+  async remove(id: number, ctx: ReadScopeContext): Promise<StationListView> {
     const existing = await this.findOne(id, ctx);
 
     const station = await this.prisma.db.orm.public.Station.where({ id }).delete();
@@ -183,7 +204,21 @@ export class StationsService {
 
     this.uploadsService.deleteStoredImageUrlBestEffort(existing.photo);
 
-    return station;
+    return {
+      id: existing.id,
+      code: existing.code,
+      name: existing.name,
+      address: existing.address,
+      latitude: existing.latitude,
+      longitude: existing.longitude,
+      status: existing.status,
+      chargingCapacity: existing.chargingCapacity,
+      model: existing.model,
+      photo: existing.photo,
+      createdAt: existing.createdAt,
+      updatedAt: existing.updatedAt,
+      operators: existing.operators,
+    };
   }
 
   private async allocateNextStationCode(): Promise<string> {

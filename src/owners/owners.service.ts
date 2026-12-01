@@ -7,6 +7,7 @@ import { denyOrNotFoundForScopedRead, ownerReadScope } from '../auth/read-scope.
 import { asNumeric, isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { Owner } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
+import { toOwnerReadView, type OwnerReadView } from './owner-read-view.js';
 import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import { CreateOwnerDto } from './create-owner.dto.js';
 import { UpdateOwnerDto } from './update-owner.dto.js';
@@ -19,18 +20,32 @@ export class OwnersService {
     return this.prisma.db.orm.public.Owner.include('portalUser').include('wallet');
   }
 
-  async findAll(ctx: ReadScopeContext) {
+  private mapOwners(
+    rows: Awaited<ReturnType<ReturnType<typeof this.ownerQuery>['all']>>,
+  ): OwnerReadView[] {
+    return rows.map((row) => toOwnerReadView(row));
+  }
+
+  private async presentOwner(id: number): Promise<OwnerReadView> {
+    const row = await this.ownerQuery().first({ id });
+    if (!row) {
+      throw new NotFoundException(`Owner with id ${id} not found`);
+    }
+    return toOwnerReadView(row);
+  }
+
+  async findAll(ctx: ReadScopeContext): Promise<OwnerReadView[]> {
     const scope = ownerReadScope(ctx);
     const ordered = this.ownerQuery().orderBy((owner) => owner.createdAt.desc());
 
     if (scope.mode === 'unrestricted') {
-      return ordered.all();
+      return this.mapOwners(await ordered.all());
     }
 
-    return ordered.where({ userId: scope.userId }).all();
+    return this.mapOwners(await ordered.where({ userId: scope.userId }).all());
   }
 
-  async findOne(id: number, ctx: ReadScopeContext) {
+  async findOne(id: number, ctx: ReadScopeContext): Promise<OwnerReadView> {
     const owner = await this.ownerQuery().first({ id });
 
     if (!owner) {
@@ -42,10 +57,10 @@ export class OwnersService {
       denyOrNotFoundForScopedRead(ctx, 'not_owner');
     }
 
-    return owner;
+    return toOwnerReadView(owner);
   }
 
-  async create(data: CreateOwnerDto): Promise<Owner> {
+  async create(data: CreateOwnerDto): Promise<OwnerReadView> {
     if (data.userId != null) {
       const user = await this.prisma.db.orm.public.User.first({ id: data.userId });
       if (!user) {
@@ -89,18 +104,15 @@ export class OwnersService {
           }
         }
 
-        const loaded = await tx.orm.public.Owner.include('portalUser')
-          .include('wallet')
-          .include('bikes')
-          .first({
-            id: owner.id,
-          });
+        const loaded = await tx.orm.public.Owner.include('portalUser').include('wallet').first({
+          id: owner.id,
+        });
 
         if (!loaded) {
           throw new NotFoundException(`Owner with id ${owner.id} not found`);
         }
 
-        return loaded;
+        return toOwnerReadView(loaded);
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -110,7 +122,7 @@ export class OwnersService {
     }
   }
 
-  async update(id: number, data: UpdateOwnerDto, ctx: ReadScopeContext): Promise<Owner> {
+  async update(id: number, data: UpdateOwnerDto, ctx: ReadScopeContext): Promise<OwnerReadView> {
     await this.findOne(id, ctx);
 
     if (data.userId !== undefined && data.userId != null) {
@@ -141,7 +153,7 @@ export class OwnersService {
         throw new NotFoundException(`Owner with id ${id} not found`);
       }
 
-      return owner;
+      return this.presentOwner(id);
     } catch (error) {
       if (isUniqueViolation(error)) {
         apiBadRequest(OwnersCodes.duplicatePortalUser);
@@ -150,8 +162,8 @@ export class OwnersService {
     }
   }
 
-  async remove(id: number, ctx: ReadScopeContext): Promise<Owner> {
-    await this.findOne(id, ctx);
+  async remove(id: number, ctx: ReadScopeContext): Promise<OwnerReadView> {
+    const existing = await this.findOne(id, ctx);
 
     const owner = await this.prisma.db.orm.public.Owner.where({ id }).delete();
 
@@ -159,6 +171,6 @@ export class OwnersService {
       throw new NotFoundException(`Owner with id ${id} not found`);
     }
 
-    return owner;
+    return existing;
   }
 }

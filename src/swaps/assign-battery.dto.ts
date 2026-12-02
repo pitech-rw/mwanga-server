@@ -2,10 +2,15 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class AssignBatteryDto {
-  @ApiProperty({ description: 'Station operator performing the swap', example: 3 })
+  @ApiPropertyOptional({
+    description:
+      'Station operator performing the swap. Ignored for swapper accounts (the signed-in swapper is always the operator); required when an admin acts on behalf of a swapper.',
+    example: 3,
+  })
+  @IsOptional()
   @IsInt()
   @Min(1)
-  swapperId: number;
+  swapperId?: number;
 
   @ApiProperty({ description: 'Rider user id on the bike (swap operator)', example: 12 })
   @IsNumber()

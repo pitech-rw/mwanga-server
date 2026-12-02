@@ -52,10 +52,6 @@
       "model": "InventoryMovement",
       "namespace": "public"
     },
-    "LedgerEntry": {
-      "model": "LedgerEntry",
-      "namespace": "public"
-    },
     "LedgerLine": {
       "model": "LedgerLine",
       "namespace": "public"
@@ -288,6 +284,14 @@
                 "value": "swap_fee"
               },
               {
+                "name": "swap_refund",
+                "value": "swap_refund"
+              },
+              {
+                "name": "forfeiture",
+                "value": "forfeiture"
+              },
+              {
                 "name": "adjustment",
                 "value": "adjustment"
               }
@@ -337,14 +341,6 @@
               {
                 "name": "assigned",
                 "value": "assigned"
-              },
-              {
-                "name": "collected",
-                "value": "collected"
-              },
-              {
-                "name": "installed",
-                "value": "installed"
               },
               {
                 "name": "completed",
@@ -709,6 +705,13 @@
                   "kind": "scalar"
                 }
               },
+              "ownerId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "pricingVersion": {
                 "nullable": false,
                 "type": {
@@ -731,7 +734,7 @@
                 }
               },
               "riderUserId": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
@@ -807,9 +810,25 @@
                   "namespace": "public"
                 }
               },
+              "owner": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "ownerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Owner",
+                  "namespace": "public"
+                }
+              },
               "riderUser": {
                 "cardinality": "N:1",
-                "nullable": false,
+                "nullable": true,
                 "on": {
                   "localFields": [
                     "riderUserId"
@@ -883,6 +902,9 @@
                 },
                 "locale": {
                   "column": "locale"
+                },
+                "ownerId": {
+                  "column": "ownerId"
                 },
                 "pricingVersion": {
                   "column": "pricingVersion"
@@ -2629,101 +2651,6 @@
               "table": "InventoryMovement"
             }
           },
-          "LedgerEntry": {
-            "fields": {
-              "amount": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/numeric@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 10,
-                    "scale": 2
-                  }
-                }
-              },
-              "createdAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "description": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "eventType": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "id": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/int4@1",
-                  "kind": "scalar"
-                }
-              },
-              "swapTransactionId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/int4@1",
-                  "kind": "scalar"
-                }
-              }
-            },
-            "relations": {
-              "swapTransaction": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "swapTransactionId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "SwapTransaction",
-                  "namespace": "public"
-                }
-              }
-            },
-            "storage": {
-              "fields": {
-                "amount": {
-                  "column": "amount"
-                },
-                "createdAt": {
-                  "column": "createdAt"
-                },
-                "description": {
-                  "column": "description"
-                },
-                "eventType": {
-                  "column": "eventType"
-                },
-                "id": {
-                  "column": "id"
-                },
-                "swapTransactionId": {
-                  "column": "swapTransactionId"
-                }
-              },
-              "namespaceId": "public",
-              "table": "LedgerEntry"
-            }
-          },
           "LedgerLine": {
             "fields": {
               "amount": {
@@ -3324,6 +3251,21 @@
                   "namespace": "public"
                 }
               },
+              "topUpReceipts": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ownerId"
+                  ]
+                },
+                "to": {
+                  "model": "AgentTopUpReceipt",
+                  "namespace": "public"
+                }
+              },
               "wallet": {
                 "cardinality": "1:1",
                 "nullable": true,
@@ -3528,6 +3470,13 @@
                   "kind": "scalar"
                 }
               },
+              "kind": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "name": {
                 "nullable": false,
                 "type": {
@@ -3579,6 +3528,9 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "kind": {
+                  "column": "kind"
                 },
                 "name": {
                   "column": "name"
@@ -3909,16 +3861,6 @@
                   "kind": "scalar"
                 }
               },
-              "collectedAt": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
               "completedAt": {
                 "nullable": true,
                 "type": {
@@ -3960,6 +3902,17 @@
                   }
                 }
               },
+              "fullBatteryFee": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -3967,14 +3920,11 @@
                   "kind": "scalar"
                 }
               },
-              "installedAt": {
+              "incomingSoc": {
                 "nullable": true,
                 "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
                 }
               },
               "newBatteryId": {
@@ -3992,6 +3942,13 @@
                 }
               },
               "oldBatteryId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "outgoingSoc": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/int4@1",
@@ -4137,21 +4094,6 @@
                   "namespace": "public"
                 }
               },
-              "ledgerEntries": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "swapTransactionId"
-                  ]
-                },
-                "to": {
-                  "model": "LedgerEntry",
-                  "namespace": "public"
-                }
-              },
               "ledgerTransactions": {
                 "cardinality": "1:N",
                 "on": {
@@ -4280,9 +4222,6 @@
                 "cardId": {
                   "column": "cardId"
                 },
-                "collectedAt": {
-                  "column": "collectedAt"
-                },
                 "completedAt": {
                   "column": "completedAt"
                 },
@@ -4295,11 +4234,14 @@
                 "fee": {
                   "column": "fee"
                 },
+                "fullBatteryFee": {
+                  "column": "fullBatteryFee"
+                },
                 "id": {
                   "column": "id"
                 },
-                "installedAt": {
-                  "column": "installedAt"
+                "incomingSoc": {
+                  "column": "incomingSoc"
                 },
                 "newBatteryId": {
                   "column": "newBatteryId"
@@ -4309,6 +4251,9 @@
                 },
                 "oldBatteryId": {
                   "column": "oldBatteryId"
+                },
+                "outgoingSoc": {
+                  "column": "outgoingSoc"
                 },
                 "paymentReference": {
                   "column": "paymentReference"
@@ -5520,6 +5465,11 @@
                   },
                   "nullable": false
                 },
+                "ownerId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "pricingVersion": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -5542,7 +5492,7 @@
                 "riderUserId": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
-                  "nullable": false
+                  "nullable": true
                 },
                 "taxAmount": {
                   "codecId": "pg/numeric@1",
@@ -5643,6 +5593,25 @@
                 },
                 {
                   "index": {
+                    "name": "AgentTopUpReceipt_ownerId_idx_e2d0c1ef"
+                  },
+                  "source": {
+                    "columns": [
+                      "ownerId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AgentTopUpReceipt"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Owner"
+                  }
+                },
+                {
+                  "index": {
                     "name": "AgentTopUpReceipt_walletId_idx_2e003173"
                   },
                   "source": {
@@ -5668,6 +5637,14 @@
                   ],
                   "name": "AgentTopUpReceipt_agentId_idx_8d0ba4f0",
                   "prefix": "AgentTopUpReceipt_agentId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "ownerId"
+                  ],
+                  "name": "AgentTopUpReceipt_ownerId_idx_e2d0c1ef",
+                  "prefix": "AgentTopUpReceipt_ownerId_idx",
                   "unique": false
                 },
                 {
@@ -7238,92 +7215,6 @@
               },
               "uniques": []
             },
-            "LedgerEntry": {
-              "columns": {
-                "amount": {
-                  "codecId": "pg/numeric@1",
-                  "dataType": "pg/numeric",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 10,
-                    "scale": 2
-                  }
-                },
-                "createdAt": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "default": {
-                    "expression": "now()",
-                    "kind": "function"
-                  },
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "description": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
-                "eventType": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "id": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "default": {
-                    "expression": "autoincrement()",
-                    "kind": "function"
-                  },
-                  "nullable": false
-                },
-                "swapTransactionId": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "nullable": false
-                }
-              },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "LedgerEntry_swapTransactionId_idx_64f4df5e"
-                  },
-                  "source": {
-                    "columns": [
-                      "swapTransactionId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "LedgerEntry"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "SwapTransaction"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "swapTransactionId"
-                  ],
-                  "name": "LedgerEntry_swapTransactionId_idx_64f4df5e",
-                  "prefix": "LedgerEntry_swapTransactionId_idx",
-                  "unique": false
-                }
-              ],
-              "primaryKey": {
-                "columns": [
-                  "id"
-                ]
-              },
-              "uniques": []
-            },
             "LedgerLine": {
               "checks": [
                 {
@@ -7517,8 +7408,8 @@
             "LedgerTransaction": {
               "checks": [
                 {
-                  "expression": "\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'adjustment')",
-                  "name": "LedgerTransaction_kind_check_94869199",
+                  "expression": "\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'swap_refund', 'forfeiture', 'adjustment')",
+                  "name": "LedgerTransaction_kind_check_be9ecc9c",
                   "prefix": "LedgerTransaction_kind_check"
                 }
               ],
@@ -8061,6 +7952,15 @@
                   },
                   "nullable": false
                 },
+                "kind": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "revenue"
+                  },
+                  "nullable": false
+                },
                 "name": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -8230,8 +8130,8 @@
                   "prefix": "SwapTransaction_paymentStatus_check"
                 },
                 {
-                  "expression": "\"status\" IN ('initiated', 'assigned', 'collected', 'installed', 'completed', 'failed', 'cancelled', 'reversed')",
-                  "name": "SwapTransaction_status_check_eb88f4d7",
+                  "expression": "\"status\" IN ('initiated', 'assigned', 'completed', 'failed', 'cancelled', 'reversed')",
+                  "name": "SwapTransaction_status_check_76070073",
                   "prefix": "SwapTransaction_status_check"
                 }
               ],
@@ -8270,14 +8170,6 @@
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": false
-                },
-                "collectedAt": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "nullable": true,
-                  "typeParams": {
-                    "precision": 3
-                  }
                 },
                 "completedAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -8320,6 +8212,15 @@
                     "scale": 2
                   }
                 },
+                "fullBatteryFee": {
+                  "codecId": "pg/numeric@1",
+                  "dataType": "pg/numeric",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                },
                 "id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -8329,13 +8230,10 @@
                   },
                   "nullable": false
                 },
-                "installedAt": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "nullable": true,
-                  "typeParams": {
-                    "precision": 3
-                  }
+                "incomingSoc": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
                 },
                 "newBatteryId": {
                   "codecId": "pg/int4@1",
@@ -8348,6 +8246,11 @@
                   "nullable": true
                 },
                 "oldBatteryId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "outgoingSoc": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": true
@@ -9329,6 +9232,8 @@
                 "float_topup",
                 "agent_topup",
                 "swap_fee",
+                "swap_refund",
+                "forfeiture",
                 "adjustment"
               ]
             },
@@ -9353,8 +9258,6 @@
               "values": [
                 "initiated",
                 "assigned",
-                "collected",
-                "installed",
                 "completed",
                 "failed",
                 "cancelled",
@@ -9398,7 +9301,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "47fbed6280cce521a55ff31628e00e5c780b15f03cd679c33f41be126120e23b"
+    "storageHash": "2eb350cb953a12c33ad036af920f172e33e5e3c450f8ac229673e668fbdb0fc8"
   },
   "execution": {
     "executionHash": "9239c308c12c5f3fc1311909d11af172bdc69990cfe831ab83eea6863386ad7b",

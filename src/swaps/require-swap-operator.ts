@@ -15,9 +15,7 @@ export async function requireSwapOperator(prisma: PrismaService, userId: number)
   }
 
   if (user.type === 'rider') {
-    if (user.ownerId == null) {
-      apiBadRequest(SwapsCodes.riderNoFleetOwnerShort);
-    }
+    // Independent riders (no fleet owner) are allowed; the swap gate is "rider is assigned to the bike".
   } else if (user.type === 'owner') {
     if (!user.proprietorOwner) {
       apiBadRequest(SwapsCodes.ownerUserNotLinked);

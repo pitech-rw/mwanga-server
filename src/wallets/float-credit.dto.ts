@@ -1,7 +1,7 @@
 import { IsInt, IsNumber, IsOptional, IsString, Min, MinLength, MaxLength } from 'class-validator';
 
 export class FloatCreditDto {
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   amount: number;
 

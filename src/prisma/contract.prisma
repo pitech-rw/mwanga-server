@@ -101,8 +101,6 @@ model Permission {
 enum SwapStatus {
   initiated
   assigned
-  collected
-  installed
   completed
   failed
   cancelled
@@ -164,6 +162,8 @@ enum LedgerTransactionKind {
   float_topup
   agent_topup
   swap_fee
+  swap_refund
+  forfeiture
   adjustment
 }
 
@@ -200,6 +200,7 @@ model Owner {
   wallet     Wallet?
   bikes      Bike[]
   riders     User[]  @relation("FleetRiders")
+  topUpReceipts AgentTopUpReceipt[]
 }
 
 model Agent {
@@ -364,6 +365,8 @@ model RevenueAccount {
   id        Int      @id @default(autoincrement())
   code      String   @unique
   name      String
+  /// revenue | expense | liability | clearing — reports must only sum `revenue` rows as income.
+  kind      String   @default("revenue")
   currency  String   @default("USD")
   balance   Numeric(10, 2) @default(0)
   createdAt DateTime @default(now())
@@ -418,13 +421,15 @@ model SwapTransaction {
   status            SwapStatus    @default(initiated)
   paymentStatus     PaymentStatus @default(pending)
   fee               Numeric(10, 2)       @default(0)
+  /// Fee inputs frozen on the swap so the fee can always be re-derived.
+  fullBatteryFee    Numeric(10, 2)?
+  incomingSoc       Int?
+  outgoingSoc       Int?
   walletBalanceAfter Numeric(10, 2)       @default(0)
   paymentReference  String?
   notes             String?
   batteryPercentagePhotoUrl String @default("")
   assignedAt        DateTime?
-  collectedAt       DateTime?
-  installedAt       DateTime?
   completedAt       DateTime?
   failedAt          DateTime?
   cancelledAt       DateTime?
@@ -439,7 +444,6 @@ model SwapTransaction {
   oldBattery   Battery?      @relation("OldBattery", fields: [oldBatteryId], references: [id])
   newBattery   Battery?      @relation("NewBattery", fields: [newBatteryId], references: [id])
   readings     BatteryReading[]
-  ledgerEntries LedgerEntry[]
   ledgerTransactions LedgerTransaction[]
   auditLogs    AuditLog[]
   incidents    Incident[]
@@ -460,17 +464,6 @@ model BatteryReading {
   swapTransaction SwapTransaction @relation(fields: [swapTransactionId], references: [id])
 
   @@unique([swapTransactionId, direction])
-}
-
-model LedgerEntry {
-  id              Int      @id @default(autoincrement())
-  swapTransactionId Int
-  eventType       String
-  amount          Numeric(10, 2)
-  description     String?
-  createdAt       DateTime @default(now())
-
-  swapTransaction SwapTransaction @relation(fields: [swapTransactionId], references: [id])
 }
 
 model AuditLog {
@@ -558,7 +551,8 @@ model AgentTopUpReceipt {
 
   agentId     Int
   actorUserId Int
-  riderUserId Int
+  riderUserId Int?
+  ownerId     Int?
   walletId    Int
 
   currency       String
@@ -581,6 +575,7 @@ model AgentTopUpReceipt {
 
   ledgerTransaction LedgerTransaction @relation(fields: [ledgerTransactionId], references: [id])
   agent             Agent             @relation(fields: [agentId], references: [id])
-  riderUser         User              @relation("RiderTopUpReceipt", fields: [riderUserId], references: [id])
+  riderUser         User?             @relation("RiderTopUpReceipt", fields: [riderUserId], references: [id])
+  owner             Owner?            @relation(fields: [ownerId], references: [id])
   wallet            Wallet            @relation(fields: [walletId], references: [id])
 }

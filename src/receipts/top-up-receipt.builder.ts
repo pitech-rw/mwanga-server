@@ -21,7 +21,8 @@ export type BuildTopUpReceiptInput = {
   locale: ReceiptLocale;
   reprint?: boolean;
   agent: { id: number; name: string };
-  rider: { userId: number; name: string; phone?: string | null };
+  rider?: { userId: number; name: string; phone?: string | null };
+  owner?: { ownerId: number; name: string; phone?: string | null };
   wallet: { id: number; currency: string; balanceBefore: number; balanceAfter: number };
   quote: TopUpQuote;
   ledgerTransactionId: number;
@@ -58,9 +59,13 @@ export function buildTopUpReceiptDocument(input: BuildTopUpReceiptInput): AgentT
   lines.push(messages.currencyLine(currency));
   lines.push(receiptSeparator());
   lines.push(`${messages.agent}: ${input.agent.name}`);
-  lines.push(`${messages.rider}: ${input.rider.name}`);
-  if (input.rider.phone) {
-    lines.push(`${messages.phone}: ${input.rider.phone}`);
+  const holder = input.rider ?? input.owner;
+  if (!holder) {
+    throw new Error('Top-up receipt needs a rider or an owner');
+  }
+  lines.push(`${messages.rider}: ${holder.name}`);
+  if (holder.phone) {
+    lines.push(`${messages.phone}: ${holder.phone}`);
   }
   lines.push(receiptSeparator());
   lines.push(
@@ -106,18 +111,31 @@ export function buildTopUpReceiptDocument(input: BuildTopUpReceiptInput): AgentT
   lines.push(input.receiptNumber);
 
   return {
-    kind: 'agent_rider_topup',
+    kind: input.rider ? 'agent_rider_topup' : 'agent_owner_topup',
     locale,
     receiptNumber: input.receiptNumber,
     issuedAt: input.issuedAt.toISOString(),
     reprint: input.reprint === true,
     merchant,
     agent: input.agent,
-    rider: {
-      userId: input.rider.userId,
-      name: input.rider.name,
-      phone: input.rider.phone ?? undefined,
-    },
+    ...(input.rider
+      ? {
+          rider: {
+            userId: input.rider.userId,
+            name: input.rider.name,
+            phone: input.rider.phone ?? undefined,
+          },
+        }
+      : {}),
+    ...(input.owner
+      ? {
+          owner: {
+            ownerId: input.owner.ownerId,
+            name: input.owner.name,
+            phone: input.owner.phone ?? undefined,
+          },
+        }
+      : {}),
     wallet: {
       id: input.wallet.id,
       currency,

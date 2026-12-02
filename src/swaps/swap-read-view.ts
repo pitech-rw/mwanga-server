@@ -46,8 +46,6 @@ export type SwapReadView = SwapOperateView & {
   createdAt: Date;
   updatedAt: Date;
   assignedAt: Date | null;
-  collectedAt: Date | null;
-  installedAt: Date | null;
   completedAt: Date | null;
   failedAt: Date | null;
   cancelledAt: Date | null;
@@ -73,8 +71,6 @@ export function toSwapReadView(row: SwapReadRow): SwapReadView {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     assignedAt: row.assignedAt,
-    collectedAt: row.collectedAt,
-    installedAt: row.installedAt,
     completedAt: row.completedAt,
     failedAt: row.failedAt,
     cancelledAt: row.cancelledAt,

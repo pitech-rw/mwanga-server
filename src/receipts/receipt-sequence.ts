@@ -13,7 +13,9 @@ export async function allocateReceiptNumberInTx(
   const prefix = readReceiptSequencePrefix();
   const year = issuedAt.getUTCFullYear();
 
-  let row = await tx.orm.public.ReceiptSequence.first({ id: 1 });
+  // The row is created at boot (`ensureReceiptSequence`); the lock serializes concurrent issuers so
+  // two top-ups can never be handed the same number.
+  let row = await tx.orm.public.ReceiptSequence.where({ id: 1 }).forNoKeyUpdate().first();
   if (!row) {
     row = await tx.orm.public.ReceiptSequence.create({
       id: 1,

@@ -1,7 +1,7 @@
 import type { ReceiptLocale } from './receipt-config.js';
 
 export type AgentTopUpReceiptDocument = {
-  kind: 'agent_rider_topup';
+  kind: 'agent_rider_topup' | 'agent_owner_topup';
   locale: ReceiptLocale;
   receiptNumber: string;
   issuedAt: string;
@@ -15,8 +15,15 @@ export type AgentTopUpReceiptDocument = {
     id: number;
     name: string;
   };
-  rider: {
+  /** Present on `agent_rider_topup` receipts. */
+  rider?: {
     userId: number;
+    name: string;
+    phone?: string;
+  };
+  /** Present on `agent_owner_topup` receipts. */
+  owner?: {
+    ownerId: number;
     name: string;
     phone?: string;
   };

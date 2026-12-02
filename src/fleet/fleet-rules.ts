@@ -27,9 +27,7 @@ export async function assertRiderBelongsToOwner(
 }
 
 export function assertOwnerTypeInvariant(type: UserType, ownerId: number | null | undefined): void {
-  if (type === 'rider' && ownerId == null) {
-    apiBadRequest(FleetCodes.ridersRequireOwnerId);
-  }
+  // Riders may be independent (no fleet owner); a fleet link is optional.
   if (type === 'owner' && ownerId != null) {
     apiBadRequest(FleetCodes.ownerPortalNoOwnerId);
   }

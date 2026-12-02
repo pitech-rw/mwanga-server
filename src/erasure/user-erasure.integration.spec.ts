@@ -1,3 +1,4 @@
+import { LedgerService } from '../ledger/ledger.service.js';
 import 'dotenv/config';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../auth/password.js';
@@ -11,7 +12,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 describe.sequential('User erasure (integration)', { timeout: 90_000 }, () => {
   const prisma = { db } as PrismaService;
   const uploads = new UploadsService();
-  const userErasure = new UserErasureService(prisma, uploads);
+  const userErasure = new UserErasureService(prisma, uploads, new LedgerService(prisma));
   const erasureRequests = new ErasureRequestService(prisma, userErasure);
 
   let riderRoleId: number;

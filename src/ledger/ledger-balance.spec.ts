@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { signedDeltaForLine } from './ledger-balance.js';
 
 describe('signedDeltaForLine', () => {
-  it('increases company asset on debit', () => {
-    expect(signedDeltaForLine('company', 'debit', 100)).toBe(100);
-    expect(signedDeltaForLine('company', 'credit', 100)).toBe(-100);
+  it('company cash decreases on debit (pays out float) and increases on credit (bank deposit)', () => {
+    expect(signedDeltaForLine('company', 'debit', 100)).toBe(-100);
+    expect(signedDeltaForLine('company', 'credit', 100)).toBe(100);
   });
 
   it('increases wallet liability on credit', () => {

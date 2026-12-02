@@ -71,6 +71,9 @@ export const PERMISSIONS = {
     write: 'company-accounts:write',
     credit: 'company-accounts:credit',
   },
+  reconciliation: {
+    read: 'reconciliation:read',
+  },
   swaps: {
     read: 'swaps:read',
     operate: 'swaps:operate',
@@ -108,6 +111,7 @@ export type PermissionName =
   | (typeof PERMISSIONS.stations)[keyof typeof PERMISSIONS.stations]
   | (typeof PERMISSIONS.wallets)[keyof typeof PERMISSIONS.wallets]
   | (typeof PERMISSIONS.companyAccounts)[keyof typeof PERMISSIONS.companyAccounts]
+  | (typeof PERMISSIONS.reconciliation)[keyof typeof PERMISSIONS.reconciliation]
   | (typeof PERMISSIONS.swaps)[keyof typeof PERMISSIONS.swaps]
   | (typeof PERMISSIONS.violations)[keyof typeof PERMISSIONS.violations]
   | (typeof PERMISSIONS.incidents)[keyof typeof PERMISSIONS.incidents]
@@ -162,6 +166,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     PERMISSIONS.wallets.credit,
     PERMISSIONS.companyAccounts.write,
     PERMISSIONS.companyAccounts.credit,
+    PERMISSIONS.reconciliation.read,
     PERMISSIONS.users.read,
     PERMISSIONS.users.write,
     PERMISSIONS.roles.read,
@@ -175,6 +180,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     PERMISSIONS.wallets.delete,
     PERMISSIONS.swaps.write,
     PERMISSIONS.swaps.delete,
+    PERMISSIONS.swaps.override,
     PERMISSIONS.violations.delete,
     PERMISSIONS.incidents.review,
     PERMISSIONS.inventory.delete,

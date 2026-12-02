@@ -26,7 +26,7 @@ curl -s -X POST http://localhost:3005/auth/login \
   -d '{"identifier":"admin","password":"your-password"}'
 ```
 
-Or register a **rider** account (returns a token immediately):
+Or register an independent **rider** account (no fleet owner needed; returns a token immediately):
 
 ```bash
 curl -s -X POST http://localhost:3005/auth/signup \
@@ -106,7 +106,7 @@ Coarse permissions (`*:read`) are enforced by `PermissionsGuard`. On top of that
 | `swapper` | Assigned station only (JWT includes `stationId`): that station, batteries at that station, swaps at that station; bikes/cards tied to swaps at that station or `userId` on the asset |
 | `agent` | Own agent record and float wallet; exact phone lookup of a rider or owner to top up. Station list is unrestricted. Bikes and cards assigned to them (`userId`); violations they reported or where they are offender |
 
-**Re-login** after changing `stationId` or role permissions so the JWT picks up `stationId` and `adminBypass`.
+The JWT guard reloads the user on every request, so `stationId` / role changes apply immediately.
 
 How to make changes to the model
 0. edit src/prisma/contract.prisma
@@ -170,11 +170,33 @@ Optional photo: `POST /uploads/incident-photo` (multipart, `incidents:write`).
 
 ## Swap operator flow (app)
 
+Lifecycle: `assigned → completed`, or `assigned → failed | cancelled`. A completed swap can only move to `reversed` via refund. Any other transition returns `swaps.invalidTransition`.
+
 1. `GET /batteries/serial/:serial` — confirm incoming pack on the bike.
 2. `GET /stations/:stationId/available-batteries` — list shelf packs (`swaps:operate`).
-3. `POST /swaps/assign` — body: ids, serials, and operator-read **`incomingSoc`** (0–100; not from BMS). Incoming must be ≤ `SWAP_MAX_INCOMING_SOC` (default 20). Response `assignment.feeQuote` is provisional (`fee` **0** until photo). **No wallet debit yet**.
-4. After physical install: `POST /swaps/:id/battery-percentage` — multipart **`file`** + **`outgoingSoc`** (operator read). Finalizes `swap.fee` and `feeQuote` (`swaps:operate`).
-5. `POST /swaps/:id/complete/collected`, then `installed`, then `completed` — blocked until step 4; on **`completed`**, the quoted fee is debited from the **rider personal wallet** (`Wallet.userId`). `failed` / `cancelled` do not require a photo or capture payment.
+3. `POST /swaps/assign` — ids, serials and operator-read **`incomingSoc`** (0–100; not BMS). Incoming must be ≤ `SWAP_MAX_INCOMING_SOC` (default 20). The signed-in swapper is the operator and must be assigned to `stationId` (admins may pass `swapperId`). One open swap per bike/rider. The payer wallet must cover the worst-case fee (`SWAP_FULL_BATTERY_FEE × (100 − incomingSoc)/100`) or `swaps.insufficientBalanceForSwap`. Rate and incoming SOC are stored on the swap. **No wallet debit yet.**
+4. After install: `POST /swaps/:id/battery-percentage` — multipart **`file`** + **`outgoingSoc`**. Finalizes `swap.fee`; locked afterwards (admin may redo).
+5. `POST /swaps/:id/complete/completed` — blocked until step 4. In one transaction (row-locked, so parallel calls charge once): fee is debited from the payer wallet (rider wallet; owner accounts pay from the fleet wallet), `paymentReference = LTX-<ledger tx id>`, bikes/packs swap custody, pack SOC and `cycleCount` are updated. `failed` / `cancelled` release the reserved pack and charge nothing.
+6. `POST /swaps/:id/refund` (`swaps:override`) — reverses the captured fee (`swap_refund` ledger tx) and marks the swap `reversed`.
+
+`POST/PATCH /swaps` (admin) only create/edit open swap records and cannot set status or money fields; `DELETE /swaps/:id` cancels an open swap (no hard delete).
+
+## Finance & ledger
+
+All money moves through `LedgerService.postTransaction`: balanced lines (Σdebit = Σcredit, ≥ 2 lines, ≤ 2 decimals), integer-cent arithmetic, account rows locked (`FOR NO KEY UPDATE`) before the balance changes, DB CHECKs (no negative wallet/company balance, one holder per wallet, one account per line). Every cached balance is `Σcredit − Σdebit` of its lines (credit +, debit −).
+
+| Flow | Ledger transaction |
+|------|-------------------|
+| Bank deposit → company | `adjustment`: `company_float_source` (kind `clearing`) → company account |
+| Company → agent float | `float_topup` (agent wallets only) |
+| Agent top-up (rider/owner) | `agent_topup`: agent float debit **cash collected** + `promo_expense` debit **discount** → target wallet credit **amount**. Numbered receipt for riders *and* owners. |
+| Swap fee | `swap_fee` (`swap-fee:<swapId>` idempotency key): wallet → `swap_fees` (+ `tax_payable` for inclusive VAT when `SWAP_FEE_VAT_RATE_BPS` > 0) |
+| Refund | `swap_refund`: reverses the capture |
+| Erasure with forfeited balance | `forfeiture`: wallet → `forfeited_balances` |
+
+System accounts (`swap_fees`, `tax_payable`, `promo_expense`, `forfeited_balances`, `company_float_source`) are created at boot (`RevenueAccount.kind`: revenue / expense / liability / clearing). Discounts (`TOPUP_DISCOUNT_JSON`) are company-paid: the rider pays `amount − discount`, the wallet gets `amount`. Top-up idempotency keys are scoped per agent and must repeat the same wallet + amount.
+
+**Reconciliation** (`reconciliation:read`, granted to `office_manager`/admin): `GET /reconciliation/summary` (stored balance vs ledger per account, unbalanced transactions), `GET /reconciliation/agents/:id/statement` (float bought, cash collected vs receipts, float on hand), `GET /reconciliation/swap-revenue` (daily revenue/VAT/refunds, swaps paid without ledger entry). Re-seed role defaults (`npm run seed:permissions-dev -- --reset-defaults`) or add the permission via `PUT /roles/:id/permissions` on existing databases.
 
 ## Quick post-migrate check
 

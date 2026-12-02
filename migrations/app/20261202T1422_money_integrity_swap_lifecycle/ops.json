@@ -1,0 +1,1101 @@
+[
+  {
+    "id": "dropTable.LedgerEntry",
+    "label": "Drop table \"LedgerEntry\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "LedgerEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"LedgerEntry\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"LedgerEntry\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"LedgerEntry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"LedgerEntry\"",
+        "sql": "DROP TABLE \"public\".\"LedgerEntry\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"LedgerEntry\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"LedgerEntry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"LedgerEntry\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.LedgerTransaction.LedgerTransaction_kind_check_94869199",
+    "label": "Drop check constraint \"LedgerTransaction_kind_check_94869199\" on \"LedgerTransaction\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "LedgerTransaction_kind_check_94869199",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerTransaction_kind_check_94869199\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_94869199",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"LedgerTransaction_kind_check_94869199\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"LedgerTransaction_kind_check_94869199\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" DROP CONSTRAINT \"LedgerTransaction_kind_check_94869199\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"LedgerTransaction_kind_check_94869199\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_94869199",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerTransaction_kind_check_94869199\" on \"LedgerTransaction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.SwapTransaction.SwapTransaction_status_check_eb88f4d7",
+    "label": "Drop check constraint \"SwapTransaction_status_check_eb88f4d7\" on \"SwapTransaction\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "SwapTransaction_status_check_eb88f4d7",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"SwapTransaction_status_check_eb88f4d7\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SwapTransaction_status_check_eb88f4d7",
+          "public",
+          "\"public\".\"SwapTransaction\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"SwapTransaction_status_check_eb88f4d7\" on \"SwapTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"SwapTransaction_status_check_eb88f4d7\"",
+        "sql": "ALTER TABLE \"public\".\"SwapTransaction\" DROP CONSTRAINT \"SwapTransaction_status_check_eb88f4d7\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"SwapTransaction_status_check_eb88f4d7\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SwapTransaction_status_check_eb88f4d7",
+          "public",
+          "\"public\".\"SwapTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"SwapTransaction_status_check_eb88f4d7\" on \"SwapTransaction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.SwapTransaction.collectedAt",
+    "label": "Drop column \"collectedAt\" from \"SwapTransaction\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "collectedAt",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"collectedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "collectedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"collectedAt\" on \"SwapTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"collectedAt\"",
+        "sql": "ALTER TABLE \"public\".\"SwapTransaction\" DROP COLUMN \"collectedAt\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"collectedAt\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "collectedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"collectedAt\" on \"SwapTransaction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.SwapTransaction.installedAt",
+    "label": "Drop column \"installedAt\" from \"SwapTransaction\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "installedAt",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"installedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "installedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"installedAt\" on \"SwapTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"installedAt\"",
+        "sql": "ALTER TABLE \"public\".\"SwapTransaction\" DROP COLUMN \"installedAt\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"installedAt\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "installedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"installedAt\" on \"SwapTransaction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.AgentTopUpReceipt.ownerId",
+    "label": "Add column \"ownerId\" to \"AgentTopUpReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ownerId",
+        "table": "AgentTopUpReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ownerId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "ownerId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"ownerId\" on \"AgentTopUpReceipt\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ownerId\"",
+        "sql": "ALTER TABLE \"public\".\"AgentTopUpReceipt\" ADD COLUMN \"ownerId\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ownerId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "ownerId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"ownerId\" on \"AgentTopUpReceipt\""
+        }
+      },
+      {
+        "description": "verify column \"ownerId\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "ownerId",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.RevenueAccount.kind",
+    "label": "Add column \"kind\" to \"RevenueAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "kind",
+        "table": "RevenueAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"kind\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "RevenueAccount",
+          "kind"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"kind\" on \"RevenueAccount\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"kind\"",
+        "sql": "ALTER TABLE \"public\".\"RevenueAccount\" ADD COLUMN \"kind\" text DEFAULT 'revenue' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"kind\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "RevenueAccount",
+          "kind"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"kind\" on \"RevenueAccount\""
+        }
+      },
+      {
+        "description": "verify column \"kind\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "RevenueAccount",
+          "kind",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"kind\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "RevenueAccount",
+          "kind",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.SwapTransaction.fullBatteryFee",
+    "label": "Add column \"fullBatteryFee\" to \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "fullBatteryFee",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"fullBatteryFee\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "fullBatteryFee"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"fullBatteryFee\" on \"SwapTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"fullBatteryFee\"",
+        "sql": "ALTER TABLE \"public\".\"SwapTransaction\" ADD COLUMN \"fullBatteryFee\" numeric(10,2)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"fullBatteryFee\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "fullBatteryFee"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"fullBatteryFee\" on \"SwapTransaction\""
+        }
+      },
+      {
+        "description": "verify column \"fullBatteryFee\" has type \"numeric(10,2)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "fullBatteryFee",
+          "numeric(10,2)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.SwapTransaction.incomingSoc",
+    "label": "Add column \"incomingSoc\" to \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "incomingSoc",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"incomingSoc\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "incomingSoc"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"incomingSoc\" on \"SwapTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"incomingSoc\"",
+        "sql": "ALTER TABLE \"public\".\"SwapTransaction\" ADD COLUMN \"incomingSoc\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"incomingSoc\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "incomingSoc"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"incomingSoc\" on \"SwapTransaction\""
+        }
+      },
+      {
+        "description": "verify column \"incomingSoc\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "incomingSoc",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.SwapTransaction.outgoingSoc",
+    "label": "Add column \"outgoingSoc\" to \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "outgoingSoc",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"outgoingSoc\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "outgoingSoc"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"outgoingSoc\" on \"SwapTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"outgoingSoc\"",
+        "sql": "ALTER TABLE \"public\".\"SwapTransaction\" ADD COLUMN \"outgoingSoc\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"outgoingSoc\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "outgoingSoc"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"outgoingSoc\" on \"SwapTransaction\""
+        }
+      },
+      {
+        "description": "verify column \"outgoingSoc\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "SwapTransaction",
+          "outgoingSoc",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.dropNotNull.AgentTopUpReceipt.riderUserId",
+    "label": "Drop NOT NULL on \"AgentTopUpReceipt\".\"riderUserId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "riderUserId",
+        "table": "AgentTopUpReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"riderUserId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "riderUserId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"riderUserId\" on \"AgentTopUpReceipt\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop NOT NULL on \"riderUserId\"",
+        "sql": "ALTER TABLE \"public\".\"AgentTopUpReceipt\" ALTER COLUMN \"riderUserId\" DROP NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"riderUserId\" is nullable",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "riderUserId",
+          "YES"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "replaceStoredValue.SwapTransaction.status.collected",
+    "label": "Replace value \"collected\" with \"assigned\" in column \"status\" of \"SwapTransaction\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "replace value \"collected\" with \"assigned\" in column \"status\"",
+        "sql": "UPDATE \"public\".\"SwapTransaction\" SET \"status\" = $2 WHERE \"status\" = $1",
+        "params": [
+          "collected",
+          "assigned"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify no row of \"SwapTransaction\" holds value \"collected\" in column \"status\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"public\".\"SwapTransaction\" WHERE \"status\" = $1) AS result",
+        "params": [
+          "collected"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "replaceStoredValue.SwapTransaction.status.installed",
+    "label": "Replace value \"installed\" with \"assigned\" in column \"status\" of \"SwapTransaction\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "replace value \"installed\" with \"assigned\" in column \"status\"",
+        "sql": "UPDATE \"public\".\"SwapTransaction\" SET \"status\" = $2 WHERE \"status\" = $1",
+        "params": [
+          "installed",
+          "assigned"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify no row of \"SwapTransaction\" holds value \"installed\" in column \"status\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"public\".\"SwapTransaction\" WHERE \"status\" = $1) AS result",
+        "params": [
+          "installed"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.LedgerTransaction.LedgerTransaction_kind_check_be9ecc9c",
+    "label": "Add check constraint \"LedgerTransaction_kind_check_be9ecc9c\" on \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "LedgerTransaction_kind_check_be9ecc9c",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerTransaction_kind_check_be9ecc9c\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_be9ecc9c",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerTransaction_kind_check_be9ecc9c\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"LedgerTransaction_kind_check_be9ecc9c\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD CONSTRAINT \"LedgerTransaction_kind_check_be9ecc9c\" CHECK (\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'swap_refund', 'forfeiture', 'adjustment'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"LedgerTransaction_kind_check_be9ecc9c\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_be9ecc9c",
+          "public",
+          "\"public\".\"LedgerTransaction\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.SwapTransaction.SwapTransaction_status_check_76070073",
+    "label": "Add check constraint \"SwapTransaction_status_check_76070073\" on \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "SwapTransaction_status_check_76070073",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"SwapTransaction_status_check_76070073\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SwapTransaction_status_check_76070073",
+          "public",
+          "\"public\".\"SwapTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"SwapTransaction_status_check_76070073\" on \"SwapTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"SwapTransaction_status_check_76070073\"",
+        "sql": "ALTER TABLE \"public\".\"SwapTransaction\" ADD CONSTRAINT \"SwapTransaction_status_check_76070073\" CHECK (\"status\" IN ('initiated', 'assigned', 'completed', 'failed', 'cancelled', 'reversed'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"SwapTransaction_status_check_76070073\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "SwapTransaction_status_check_76070073",
+          "public",
+          "\"public\".\"SwapTransaction\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Wallet.Wallet_balance_non_negative",
+    "label": "Add check constraint \"Wallet_balance_non_negative\" on \"Wallet\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Wallet_balance_non_negative",
+        "table": "Wallet"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Wallet_balance_non_negative\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Wallet_balance_non_negative",
+          "public",
+          "\"public\".\"Wallet\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Wallet_balance_non_negative\" on \"Wallet\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Wallet_balance_non_negative\"",
+        "sql": "ALTER TABLE \"public\".\"Wallet\" ADD CONSTRAINT \"Wallet_balance_non_negative\" CHECK (\"balance\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Wallet_balance_non_negative\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Wallet_balance_non_negative",
+          "public",
+          "\"public\".\"Wallet\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Wallet.Wallet_single_holder",
+    "label": "Add check constraint \"Wallet_single_holder\" on \"Wallet\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Wallet_single_holder",
+        "table": "Wallet"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Wallet_single_holder\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Wallet_single_holder",
+          "public",
+          "\"public\".\"Wallet\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Wallet_single_holder\" on \"Wallet\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Wallet_single_holder\"",
+        "sql": "ALTER TABLE \"public\".\"Wallet\" ADD CONSTRAINT \"Wallet_single_holder\" CHECK (num_nonnulls(\"ownerId\", \"userId\", \"agentId\") = 1)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Wallet_single_holder\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Wallet_single_holder",
+          "public",
+          "\"public\".\"Wallet\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.CompanyAccount.CompanyAccount_balance_non_negative",
+    "label": "Add check constraint \"CompanyAccount_balance_non_negative\" on \"CompanyAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "CompanyAccount_balance_non_negative",
+        "table": "CompanyAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CompanyAccount_balance_non_negative\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CompanyAccount_balance_non_negative",
+          "public",
+          "\"public\".\"CompanyAccount\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CompanyAccount_balance_non_negative\" on \"CompanyAccount\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"CompanyAccount_balance_non_negative\"",
+        "sql": "ALTER TABLE \"public\".\"CompanyAccount\" ADD CONSTRAINT \"CompanyAccount_balance_non_negative\" CHECK (\"balance\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"CompanyAccount_balance_non_negative\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "CompanyAccount_balance_non_negative",
+          "public",
+          "\"public\".\"CompanyAccount\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.LedgerLine.LedgerLine_single_account",
+    "label": "Add check constraint \"LedgerLine_single_account\" on \"LedgerLine\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "LedgerLine_single_account",
+        "table": "LedgerLine"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerLine_single_account\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerLine_single_account",
+          "public",
+          "\"public\".\"LedgerLine\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerLine_single_account\" on \"LedgerLine\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"LedgerLine_single_account\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerLine\" ADD CONSTRAINT \"LedgerLine_single_account\" CHECK (num_nonnulls(\"companyAccountId\", \"walletId\", \"revenueAccountId\") = 1)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"LedgerLine_single_account\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "LedgerLine_single_account",
+          "public",
+          "\"public\".\"LedgerLine\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.LedgerLine.LedgerLine_amount_positive",
+    "label": "Add check constraint \"LedgerLine_amount_positive\" on \"LedgerLine\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "LedgerLine_amount_positive",
+        "table": "LedgerLine"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerLine_amount_positive\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerLine_amount_positive",
+          "public",
+          "\"public\".\"LedgerLine\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerLine_amount_positive\" on \"LedgerLine\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"LedgerLine_amount_positive\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerLine\" ADD CONSTRAINT \"LedgerLine_amount_positive\" CHECK (\"amount\" > 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"LedgerLine_amount_positive\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "LedgerLine_amount_positive",
+          "public",
+          "\"public\".\"LedgerLine\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AgentTopUpReceipt.AgentTopUpReceipt_ownerId_idx_e2d0c1ef",
+    "label": "Create index \"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\" on \"AgentTopUpReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AgentTopUpReceipt_ownerId_idx_e2d0c1ef",
+        "table": "AgentTopUpReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\"",
+        "sql": "CREATE INDEX \"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\" ON \"public\".\"AgentTopUpReceipt\" (\"ownerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\" exists on \"AgentTopUpReceipt\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AgentTopUpReceipt_ownerId_idx_e2d0c1ef\"",
+          "i",
+          "I",
+          "\"public\".\"AgentTopUpReceipt\"",
+          "btree",
+          "[\"ownerId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.AgentTopUpReceipt.AgentTopUpReceipt_ownerId_fkey",
+    "label": "Add foreign key \"AgentTopUpReceipt_ownerId_fkey\" on \"AgentTopUpReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "AgentTopUpReceipt_ownerId_fkey",
+        "table": "AgentTopUpReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"AgentTopUpReceipt_ownerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "AgentTopUpReceipt_ownerId_fkey",
+          "public",
+          "\"public\".\"AgentTopUpReceipt\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"AgentTopUpReceipt_ownerId_fkey\" on \"AgentTopUpReceipt\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"AgentTopUpReceipt_ownerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"AgentTopUpReceipt\"\nADD CONSTRAINT \"AgentTopUpReceipt_ownerId_fkey\"\nFOREIGN KEY (\"ownerId\")\nREFERENCES \"public\".\"Owner\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"AgentTopUpReceipt_ownerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "AgentTopUpReceipt_ownerId_fkey",
+          "public",
+          "\"public\".\"AgentTopUpReceipt\"",
+          "f",
+          "[\"ownerId\"]",
+          "\"public\".\"Owner\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

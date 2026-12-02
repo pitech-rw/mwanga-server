@@ -42,14 +42,10 @@ import {
   SwapBatteryPercentageUploadDto,
 } from './swap-api.dto.js';
 import { SwapsService } from './swaps.service.js';
+import { SWAP_COMPLETE_ACTIONS, type SwapCompleteAction } from './swap-state-machine.js';
+import { RefundSwapDto } from './refund-swap.dto.js';
 
-const swapCompleteActions = [
-  'collected',
-  'installed',
-  'completed',
-  'failed',
-  'cancelled',
-] as const;
+const swapCompleteActions = SWAP_COMPLETE_ACTIONS;
 
 const swapPhotoUploadInterceptor = FileInterceptor('file', {
   storage: memoryStorage(),
@@ -80,7 +76,9 @@ export class SwapsController {
       '2. `GET /stations/:stationId/available-batteries` — pick outgoing serial.',
       '3. This endpoint — body includes operator-read `incomingSoc` (not BMS); returns provisional `assignment.feeQuote` (`fee` 0 until photo). Incoming must be ≤ `SWAP_MAX_INCOMING_SOC` (default 20).',
       '4. Physical install, then `POST /swaps/:id/battery-percentage` with photo and operator-read `outgoingSoc`.',
-      '5. `POST /swaps/:id/complete/collected` → `installed` → `completed` (fee debited from **rider wallet** on `completed`).',
+      '5. `POST /swaps/:id/complete/completed` (fee debited from the payer wallet — rider, or fleet wallet for owner accounts) — or `failed` / `cancelled`.',
+      '',
+      'The signed-in swapper is always the operator and must be assigned to `stationId`. The rider wallet must cover the worst-case fee (outgoing pack at 100%) at assign time.',
       '',
       'Fee is `max(0, outgoingValue − incomingValue)` using `SWAP_FULL_BATTERY_FEE`. Client must not send `fee`.',
     ].join('\n'),
@@ -94,8 +92,8 @@ export class SwapsController {
       'Validation or business rule failure (e.g. incoming SOC too high, serial mismatch, `swaps.batteryNotAvailableAtStation`, `swaps.riderWalletMissing`, `swaps.swapFullBatteryFeeUnset`)',
   })
   @ApiBody({ type: AssignBatteryDto })
-  assignBattery(@Body() assignBatteryDto: AssignBatteryDto) {
-    return this.assignmentService.assignBattery(assignBatteryDto);
+  assignBattery(@Body() assignBatteryDto: AssignBatteryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.assignmentService.assignBattery(assignBatteryDto, user);
   }
 
   @Post(':id/battery-percentage')
@@ -105,7 +103,7 @@ export class SwapsController {
     operationId: 'swapsUploadBatteryPercentagePhoto',
     summary: 'Upload battery percentage verification photo for a swap',
     description:
-      'Required after assign and before **`collected`**, **`installed`**, or **`completed`**. Multipart: `file` (image) and **`outgoingSoc`** (0–100, operator-read on installed pack / display). Finalizes `swap.fee` and `feeQuote`. Allowed while swap status is **`assigned`**. Stores `batteryPercentagePhotoUrl` under `swap-verification-photos`.',
+      'Required after assign and before **`completed`**. Multipart: `file` (image) and **`outgoingSoc`** (0–100, operator-read on installed pack / display). Finalizes `swap.fee` and `feeQuote` from the rate and incoming SOC frozen at assign. Allowed while swap status is **`assigned`**; once finalized only an admin may redo it (`swaps.feeLocked`). Stores `batteryPercentagePhotoUrl` under `swap-verification-photos`.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: SwapBatteryPercentageUploadDto })
@@ -123,8 +121,9 @@ export class SwapsController {
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,
     @Body('outgoingSoc') outgoingSoc: unknown,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.assignmentService.uploadBatteryPercentagePhoto(id, file, outgoingSoc);
+    return this.assignmentService.uploadBatteryPercentagePhoto(id, file, outgoingSoc, user);
   }
 
   @Post(':id/complete/:action')
@@ -133,10 +132,10 @@ export class SwapsController {
     operationId: 'swapsCompleteStep',
     summary: 'Advance or finalize a swap workflow step',
     description: [
-      'Typical success path: `collected` → `installed` → `completed`.',
-      '`collected`, `installed`, and `completed` require photo upload **and** finalized fee (`swaps.feeQuoteNotFinalized` if photo step skipped).',
-      'On **`completed`**, if `paymentStatus` is still `pending`, the quoted `fee` is captured from the **rider personal wallet** (skipped when fee is 0).',
-      '`failed` and `cancelled` do not require a photo and do not capture payment.',
+      'Lifecycle: `assigned` → `completed`, or `assigned` → `failed` / `cancelled`. Any other transition is rejected (`swaps.invalidTransition`).',
+      '`completed` requires the photo upload **and** finalized fee (`swaps.feeQuoteNotFinalized` if the photo step was skipped).',
+      'On **`completed`** the fee is captured exactly once from the payer wallet (skipped when fee is 0); the ledger transaction id is stored in `paymentReference`.',
+      '`failed` and `cancelled` do not require a photo, do not capture payment and return the reserved pack to the shelf.',
     ].join('\n'),
   })
   @ApiParam({ name: 'id', type: Number, description: 'Swap transaction ID' })
@@ -149,15 +148,36 @@ export class SwapsController {
   @ApiNotFoundResponse({ description: 'Swap not found' })
   @ApiBadRequestResponse({
     description:
-      'Invalid action, missing photo (`swaps.verificationPhotoRequired`), fee not finalized (`swaps.feeQuoteNotFinalized`), insufficient rider balance on `completed`, etc.',
+      'Invalid action (`swaps.invalidAction`), invalid transition (`swaps.invalidTransition`), missing photo (`swaps.verificationPhotoRequired`), fee not finalized (`swaps.feeQuoteNotFinalized`), insufficient wallet balance on `completed`, etc.',
   })
   @ApiBody({ type: CompleteSwapDto, required: false })
   completeSwap(
     @Param('id', ParseIntPipe) id: number,
-    @Param('action') action: (typeof swapCompleteActions)[number],
+    @Param('action') action: SwapCompleteAction,
     @Body() body: CompleteSwapDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.assignmentService.completeSwap(id, action, body);
+    return this.assignmentService.completeSwap(id, action, body ?? {}, user);
+  }
+
+  @Post(':id/refund')
+  @RequirePermissions(PERMISSIONS.swaps.override)
+  @ApiOperation({
+    operationId: 'swapsRefund',
+    summary: 'Refund a completed swap fee to the payer wallet',
+    description:
+      'Posts a reversing ledger transaction (`swap_refund`) for the full captured fee and marks the swap `reversed`. Battery custody is not changed.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiBody({ type: RefundSwapDto, required: false })
+  @ApiOkResponse({ description: 'Reversed swap' })
+  @ApiBadRequestResponse({ description: '`swaps.notRefundable` unless completed with a captured, non-zero fee' })
+  refund(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: RefundSwapDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.assignmentService.refundSwap(id, user, body?.reason);
   }
 
   @Get()
@@ -205,11 +225,16 @@ export class SwapsController {
 
   @Delete(':id')
   @RequirePermissions(PERMISSIONS.swaps.delete)
-  @ApiOperation({ summary: 'Delete a swap transaction' })
+  @ApiOperation({
+    summary: 'Cancel an open swap',
+    description: 'Swaps are never hard-deleted (ledger / audit trail). This cancels an `initiated` or `assigned` swap.',
+  })
   @ApiParam({ name: 'id', type: Number })
-  @ApiOkResponse({ description: 'Deleted swap' })
+  @ApiOkResponse({ description: 'Cancelled swap' })
   @ApiNotFoundResponse({ description: 'Swap not found' })
-  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<SwapOperateView> {
-    return this.swapsService.remove(id, this.readCtx(user));
+  async remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<SwapOperateView> {
+    await this.swapsService.findOne(id, this.readCtx(user));
+    // `swaps:delete` already authorizes this; back-office roles are not station-scoped.
+    return this.assignmentService.completeSwap(id, 'cancelled', {}, user, { skipStationScope: true });
   }
 }

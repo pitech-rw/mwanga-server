@@ -3,7 +3,8 @@ import type { PrismaService } from '../prisma.service.js';
 import { apiBadRequest } from '../errors/api-error.js';
 import { SwapsCodes } from '../errors/codes.js';
 
-const swapOperatorTypes = new Set(['swapper', 'office']);
+/** Only station executives run swaps; back-office roles must not be recorded as the operator. */
+const swapOperatorTypes = new Set(['swapper']);
 
 export async function requireSwapper(prisma: PrismaService, swapperId: number) {
   const user = await prisma.db.orm.public.User.first({ id: swapperId });

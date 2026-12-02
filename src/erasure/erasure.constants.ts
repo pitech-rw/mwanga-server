@@ -20,8 +20,6 @@ export const SELF_CONFIRM_ERASURE_USER_TYPES = new Set<UserType>([
 export const NON_TERMINAL_SWAP_STATUSES = [
   'initiated',
   'assigned',
-  'collected',
-  'installed',
 ] as const;
 
 /** Erased rows stay in the DB for FK integrity; directory APIs must not surface them. */

@@ -173,7 +173,13 @@ export class WalletsService {
   }
 
   async remove(id: number, ctx: ReadScopeContext): Promise<Wallet> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
+
+    // Wallets are ledger accounts: one that holds money or has any posting history can never be deleted.
+    const history = await this.prisma.db.orm.public.LedgerLine.where({ walletId: id }).first();
+    if (Number(existing.balance) !== 0 || history) {
+      apiBadRequest(WalletsCodes.notEmptyOrHasHistory);
+    }
 
     const wallet = await this.prisma.db.orm.public.Wallet.where({ id }).delete();
 

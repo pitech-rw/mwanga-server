@@ -321,6 +321,7 @@ export class IncidentsService {
       if (item) {
         await tx.orm.public.InventoryMovement.create({
           inventoryItemId: item.id,
+          warehouseId: item.warehouseId,
           kind: 'return_to_stock',
           batteryId: battery.id,
           actorUserId: ctx.user.sub,

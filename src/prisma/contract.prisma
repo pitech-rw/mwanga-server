@@ -120,12 +120,16 @@ enum ReadingDirection {
 }
 
 enum BatteryStatus {
-  warehouse
   offline
   available
   charging
   in_use
   faulty
+}
+
+enum WarehouseStatus {
+  active
+  inactive
 }
 
 enum ViolationStatus {
@@ -239,6 +243,23 @@ model Bike {
   inventoryItem InventoryItem?
 }
 
+model Warehouse {
+  id        Int              @id @default(autoincrement())
+  code      String           @unique
+  name      String
+  address   String?
+  latitude  Float?
+  longitude Float?
+  phone     String?
+  status    WarehouseStatus  @default(active)
+  notes     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @onCreate(now()) @onUpdate(now())
+
+  items     InventoryItem[]
+  movements InventoryMovement[]
+}
+
 model Station {
   id               Int      @id @default(autoincrement())
   code             String   @unique
@@ -287,15 +308,17 @@ model Battery {
 }
 
 model InventoryItem {
-  id         Int               @id @default(autoincrement())
-  kind       InventoryItemKind
-  bikeId     Int?              @unique
-  batteryId  Int?              @unique
-  receivedAt DateTime          @default(now())
-  notes      String?
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @onCreate(now()) @onUpdate(now())
+  id          Int               @id @default(autoincrement())
+  kind        InventoryItemKind
+  warehouseId Int
+  bikeId      Int?              @unique
+  batteryId   Int?              @unique
+  receivedAt  DateTime          @default(now())
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @onCreate(now()) @onUpdate(now())
 
+  warehouse Warehouse           @relation(fields: [warehouseId], references: [id])
   bike      Bike?               @relation(fields: [bikeId], references: [id])
   battery   Battery?            @relation(fields: [batteryId], references: [id])
   movements InventoryMovement[]
@@ -304,6 +327,7 @@ model InventoryItem {
 model InventoryMovement {
   id              Int                   @id @default(autoincrement())
   inventoryItemId Int?
+  warehouseId     Int?
   bikeId          Int?
   batteryId       Int?
   kind            InventoryMovementKind
@@ -312,7 +336,8 @@ model InventoryMovement {
   createdAt       DateTime              @default(now())
 
   inventoryItem InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
-  actor         User?         @relation("InventoryMovementActor", fields: [actorUserId], references: [id])
+  warehouse     Warehouse?     @relation(fields: [warehouseId], references: [id])
+  actor         User?          @relation("InventoryMovementActor", fields: [actorUserId], references: [id])
 }
 
 model NfcCard {

@@ -155,7 +155,7 @@ export class BatteriesService {
     }
 
     const soc = data.soc ?? 100;
-    const defaultStatus = 'warehouse' as const;
+    const defaultStatus = 'offline' as const;
 
     try {
       return await this.prisma.db.transaction(async (tx) => {
@@ -216,8 +216,7 @@ export class BatteriesService {
         stationIdAfterPatch != null &&
         existing.status !== 'in_use' &&
         existing.status !== 'faulty' &&
-        existing.status !== 'offline' &&
-        existing.status !== 'warehouse'
+        existing.status !== 'offline'
           ? batteryStatusAtStation(data.soc)
           : undefined),
       soc: data.soc,
@@ -479,7 +478,7 @@ export class BatteriesService {
         : existing.status === 'in_use' ||
             existing.status === 'charging' ||
             existing.status === 'available'
-          ? 'warehouse'
+          ? 'offline'
           : existing.status;
 
       const battery = await tx.orm.public.Battery.where({ id }).update({

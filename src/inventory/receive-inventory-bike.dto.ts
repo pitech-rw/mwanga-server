@@ -1,6 +1,9 @@
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 
 export class ReceiveInventoryBikeDto {
+  @IsInt()
+  @Min(1)
+  warehouseId: number;
   @IsString()
   @MinLength(2)
   @MaxLength(40)

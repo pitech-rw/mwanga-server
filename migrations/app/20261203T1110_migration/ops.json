@@ -1,0 +1,598 @@
+[
+  {
+    "id": "dropCheckConstraint.Battery.Battery_status_check_2185796a",
+    "label": "Drop check constraint \"Battery_status_check_2185796a\" on \"Battery\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Battery_status_check_2185796a",
+        "table": "Battery"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Battery_status_check_2185796a\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Battery_status_check_2185796a",
+          "public",
+          "\"public\".\"Battery\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Battery_status_check_2185796a\" on \"Battery\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"Battery_status_check_2185796a\"",
+        "sql": "ALTER TABLE \"public\".\"Battery\" DROP CONSTRAINT \"Battery_status_check_2185796a\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Battery_status_check_2185796a\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Battery_status_check_2185796a",
+          "public",
+          "\"public\".\"Battery\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Battery_status_check_2185796a\" on \"Battery\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Warehouse",
+    "label": "Create table \"Warehouse\"",
+    "summary": "Creates table \"Warehouse\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Warehouse"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Warehouse\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Warehouse\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Warehouse\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Warehouse\"",
+        "sql": "CREATE TABLE \"public\".\"Warehouse\" (\n  \"address\" text,\n  \"code\" text NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" SERIAL NOT NULL,\n  \"latitude\" float8,\n  \"longitude\" float8,\n  \"name\" text NOT NULL,\n  \"notes\" text,\n  \"phone\" text,\n  \"status\" text DEFAULT 'active' NOT NULL,\n  \"updatedAt\" timestamptz(3) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"Warehouse_status_check_11063666\" CHECK (\"status\" IN ('active', 'inactive'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Warehouse\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Warehouse\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Warehouse\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.Warehouse.Warehouse_code_key",
+    "label": "Add unique constraint on \"Warehouse\" (code)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Warehouse_code_key",
+        "table": "Warehouse"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Warehouse_code_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Warehouse_code_key",
+          "public",
+          "\"public\".\"Warehouse\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Warehouse_code_key\" on \"Warehouse\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Warehouse_code_key\"",
+        "sql": "ALTER TABLE \"public\".\"Warehouse\" ADD CONSTRAINT \"Warehouse_code_key\" UNIQUE (\"code\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Warehouse_code_key\" exists on (code)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Warehouse_code_key",
+          "public",
+          "\"public\".\"Warehouse\"",
+          "u",
+          "[\"code\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.InventoryMovement.warehouseId",
+    "label": "Add column \"warehouseId\" to \"InventoryMovement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "warehouseId",
+        "table": "InventoryMovement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"warehouseId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "InventoryMovement",
+          "warehouseId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"warehouseId\" on \"InventoryMovement\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"warehouseId\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryMovement\" ADD COLUMN \"warehouseId\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"warehouseId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "InventoryMovement",
+          "warehouseId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"warehouseId\" on \"InventoryMovement\""
+        }
+      },
+      {
+        "description": "verify column \"warehouseId\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "InventoryMovement",
+          "warehouseId",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.InventoryItem.warehouseId",
+    "label": "Add column warehouseId to InventoryItem",
+    "summary": "Adds column warehouseId to table InventoryItem",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "warehouseId",
+        "table": "InventoryItem"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"warehouseId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "InventoryItem",
+          "warehouseId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"warehouseId\" on \"InventoryItem\""
+        }
+      },
+      {
+        "description": "ensure table \"InventoryItem\" is empty before adding NOT NULL column without default",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"InventoryItem\" LIMIT 1) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "InventoryItem",
+            "column": "warehouseId",
+            "reason": "newField"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"warehouseId\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryItem\" ADD COLUMN \"warehouseId\" int4 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"warehouseId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "InventoryItem",
+          "warehouseId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"warehouseId\" on \"InventoryItem\""
+        }
+      },
+      {
+        "description": "verify column \"warehouseId\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "InventoryItem",
+          "warehouseId",
+          "NO"
+        ]
+      },
+      {
+        "description": "verify column \"warehouseId\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "InventoryItem",
+          "warehouseId",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "removeStoredValue.Battery.status.warehouse",
+    "label": "Remove value \"warehouse\" from column \"status\" of \"Battery\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "Battery"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"status\" of \"Battery\" takes NULL, or no row holds \"warehouse\" in it",
+        "sql": "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $2 AND column_name = $3 AND is_nullable = 'YES') OR NOT EXISTS (SELECT 1 FROM \"public\".\"Battery\" WHERE \"status\" = $1) AS result",
+        "params": [
+          "warehouse",
+          "Battery",
+          "status"
+        ],
+        "meta": {
+          "rowsHoldingValue": {
+            "enumValue": {
+              "namespaceId": "public",
+              "enum": "BatteryStatus",
+              "member": "warehouse"
+            },
+            "value": "warehouse",
+            "codecRef": {
+              "codecId": "pg/text@1"
+            },
+            "table": "Battery",
+            "column": "status",
+            "storedValue": "warehouse"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "remove value \"warehouse\" from column \"status\"",
+        "sql": "UPDATE \"public\".\"Battery\" SET \"status\" = NULL WHERE \"status\" = $1",
+        "params": [
+          "warehouse"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify no row of \"Battery\" holds value \"warehouse\" in column \"status\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"public\".\"Battery\" WHERE \"status\" = $1) AS result",
+        "params": [
+          "warehouse"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Battery.Battery_status_check_d1516b84",
+    "label": "Add check constraint \"Battery_status_check_d1516b84\" on \"Battery\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Battery_status_check_d1516b84",
+        "table": "Battery"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Battery_status_check_d1516b84\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Battery_status_check_d1516b84",
+          "public",
+          "\"public\".\"Battery\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Battery_status_check_d1516b84\" on \"Battery\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Battery_status_check_d1516b84\"",
+        "sql": "ALTER TABLE \"public\".\"Battery\" ADD CONSTRAINT \"Battery_status_check_d1516b84\" CHECK (\"status\" IN ('offline', 'available', 'charging', 'in_use', 'faulty'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Battery_status_check_d1516b84\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Battery_status_check_d1516b84",
+          "public",
+          "\"public\".\"Battery\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.InventoryItem.InventoryItem_warehouseId_idx_8ff93e70",
+    "label": "Create index \"InventoryItem_warehouseId_idx_8ff93e70\" on \"InventoryItem\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "InventoryItem_warehouseId_idx_8ff93e70",
+        "table": "InventoryItem"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"InventoryItem_warehouseId_idx_8ff93e70\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryItem_warehouseId_idx_8ff93e70\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"InventoryItem_warehouseId_idx_8ff93e70\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"InventoryItem_warehouseId_idx_8ff93e70\"",
+        "sql": "CREATE INDEX \"InventoryItem_warehouseId_idx_8ff93e70\" ON \"public\".\"InventoryItem\" (\"warehouseId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"InventoryItem_warehouseId_idx_8ff93e70\" exists on \"InventoryItem\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryItem_warehouseId_idx_8ff93e70\"",
+          "i",
+          "I",
+          "\"public\".\"InventoryItem\"",
+          "btree",
+          "[\"warehouseId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.InventoryMovement.InventoryMovement_warehouseId_idx_8ff93e70",
+    "label": "Create index \"InventoryMovement_warehouseId_idx_8ff93e70\" on \"InventoryMovement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "InventoryMovement_warehouseId_idx_8ff93e70",
+        "table": "InventoryMovement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"InventoryMovement_warehouseId_idx_8ff93e70\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryMovement_warehouseId_idx_8ff93e70\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"InventoryMovement_warehouseId_idx_8ff93e70\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"InventoryMovement_warehouseId_idx_8ff93e70\"",
+        "sql": "CREATE INDEX \"InventoryMovement_warehouseId_idx_8ff93e70\" ON \"public\".\"InventoryMovement\" (\"warehouseId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"InventoryMovement_warehouseId_idx_8ff93e70\" exists on \"InventoryMovement\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryMovement_warehouseId_idx_8ff93e70\"",
+          "i",
+          "I",
+          "\"public\".\"InventoryMovement\"",
+          "btree",
+          "[\"warehouseId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.InventoryItem.InventoryItem_warehouseId_fkey",
+    "label": "Add foreign key \"InventoryItem_warehouseId_fkey\" on \"InventoryItem\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "InventoryItem_warehouseId_fkey",
+        "table": "InventoryItem"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"InventoryItem_warehouseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryItem_warehouseId_fkey",
+          "public",
+          "\"public\".\"InventoryItem\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"InventoryItem_warehouseId_fkey\" on \"InventoryItem\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"InventoryItem_warehouseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryItem\"\nADD CONSTRAINT \"InventoryItem_warehouseId_fkey\"\nFOREIGN KEY (\"warehouseId\")\nREFERENCES \"public\".\"Warehouse\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"InventoryItem_warehouseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "InventoryItem_warehouseId_fkey",
+          "public",
+          "\"public\".\"InventoryItem\"",
+          "f",
+          "[\"warehouseId\"]",
+          "\"public\".\"Warehouse\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.InventoryMovement.InventoryMovement_warehouseId_fkey",
+    "label": "Add foreign key \"InventoryMovement_warehouseId_fkey\" on \"InventoryMovement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "InventoryMovement_warehouseId_fkey",
+        "table": "InventoryMovement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"InventoryMovement_warehouseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryMovement_warehouseId_fkey",
+          "public",
+          "\"public\".\"InventoryMovement\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"InventoryMovement_warehouseId_fkey\" on \"InventoryMovement\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"InventoryMovement_warehouseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryMovement\"\nADD CONSTRAINT \"InventoryMovement_warehouseId_fkey\"\nFOREIGN KEY (\"warehouseId\")\nREFERENCES \"public\".\"Warehouse\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"InventoryMovement_warehouseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "InventoryMovement_warehouseId_fkey",
+          "public",
+          "\"public\".\"InventoryMovement\"",
+          "f",
+          "[\"warehouseId\"]",
+          "\"public\".\"Warehouse\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

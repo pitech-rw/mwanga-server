@@ -23,6 +23,7 @@ import { WalletsModule } from './wallets/wallets.module.js';
 import { LedgerModule } from './ledger/ledger.module.js';
 import { CompanyAccountsModule } from './company-accounts/company-accounts.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
+import { WarehousesModule } from './warehouses/warehouses.module.js';
 import { ErasureModule } from './erasure/erasure.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
 
@@ -43,6 +44,7 @@ import { ReconciliationModule } from './reconciliation/reconciliation.module.js'
     StationsModule,
     BatteriesModule,
     InventoryModule,
+    WarehousesModule,
     WalletsModule,
     CompanyAccountsModule,
     SwapsModule,

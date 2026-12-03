@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
-import { BATTERY_STATUS_WAREHOUSE } from '../batteries/battery-status.js';
+import { BATTERY_STATUS_IN_STOCK } from '../batteries/battery-status.js';
+import { assertActiveWarehouse } from '../warehouses/default-warehouse.js';
 import { BatteriesCodes, BikesCodes, InventoryCodes } from '../errors/codes.js';
 import { assertRiderBelongsToOwner } from '../fleet/fleet-rules.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
@@ -60,6 +61,7 @@ export class InventoryService {
   private itemQuery() {
     return this.prisma.db.orm.public.InventoryItem.include('bike')
       .include('battery')
+      .include('warehouse')
       .include('movements');
   }
 
@@ -94,6 +96,8 @@ export class InventoryService {
   ): Promise<InventoryItemDetail> {
     try {
       return await this.prisma.db.transaction(async (tx) => {
+        await assertActiveWarehouse(tx, data.warehouseId);
+
         const bike = await tx.orm.public.Bike.create({
           plateNumber: data.plateNumber,
           chassisNumber: data.chassisNumber,
@@ -109,6 +113,7 @@ export class InventoryService {
         await ensureInventoryItem(tx, 'bike', bike.id, {
           actorUserId,
           details: 'receive_bike',
+          warehouseId: data.warehouseId,
         });
 
         if (data.notes) {
@@ -144,6 +149,8 @@ export class InventoryService {
 
     try {
       return await this.prisma.db.transaction(async (tx) => {
+        await assertActiveWarehouse(tx, data.warehouseId);
+
         const battery = await tx.orm.public.Battery.create({
           serialNumber: data.serialNumber,
           manufacturer: data.manufacturer,
@@ -151,7 +158,7 @@ export class InventoryService {
           model: data.model,
           capacity: data.capacity,
           batteryType: data.batteryType ?? 'lithium',
-          status: BATTERY_STATUS_WAREHOUSE,
+          status: BATTERY_STATUS_IN_STOCK,
           soc,
           soh: data.soh ?? 100,
           cycleCount: data.cycleCount ?? 0,
@@ -162,6 +169,7 @@ export class InventoryService {
         await ensureInventoryItem(tx, 'battery', battery.id, {
           actorUserId,
           details: 'receive_battery',
+          warehouseId: data.warehouseId,
         });
 
         if (data.notes) {
@@ -310,6 +318,7 @@ export class InventoryService {
       if (data.notes !== undefined) {
         await tx.orm.public.InventoryMovement.create({
           inventoryItemId: id,
+          warehouseId: updated.warehouseId,
           kind: 'adjust',
           bikeId: updated.bikeId,
           batteryId: updated.batteryId,

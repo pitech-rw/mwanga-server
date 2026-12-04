@@ -133,10 +133,15 @@ export class AgentsService {
     }
   }
 
+  /** Deactivates the agent (receipts and float history must stay); refused while float remains. */
   async remove(id: number, ctx: ReadScopeContext): Promise<Agent> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
 
-    const agent = await this.prisma.db.orm.public.Agent.where({ id }).delete();
+    if (existing.wallet && Number(existing.wallet.balance) !== 0) {
+      apiBadRequest(AgentsCodes.floatNotEmpty);
+    }
+
+    const agent = await this.prisma.db.orm.public.Agent.where({ id }).update({ status: 'inactive' });
 
     if (!agent) {
       throw new NotFoundException(`Agent with id ${id} not found`);
@@ -145,25 +150,13 @@ export class AgentsService {
     return agent;
   }
 
+  /** Exact phone lookup only: agents must not be able to browse the rider/owner directory by name. */
   async findTopUpTarget(query: string): Promise<TopUpTarget> {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       apiBadRequest(AgentsCodes.searchTooShort);
     }
-
-    try {
-      return await this.findTopUpTargetByPhone(trimmed);
-    } catch (error) {
-      if (!(error instanceof NotFoundException)) {
-        throw error;
-      }
-    }
-
-    return this.findTopUpTargetByName(trimmed);
-  }
-
-  private normalizeLookupName(value: string): string {
-    return value.toLowerCase().replace(/\s+/g, ' ').trim();
+    return this.findTopUpTargetByPhone(trimmed);
   }
 
   private riderDisplayName(user: {
@@ -205,93 +198,6 @@ export class AgentsService {
     }
 
     return this.ownerTarget(owner.id, owner.name);
-  }
-
-  private async findTopUpTargetByName(raw: string): Promise<TopUpTarget> {
-    const needle = this.normalizeLookupName(raw);
-
-    const [riders, owners] = await Promise.all([
-      this.prisma.db.orm.public.User.include('riderWallet').where({ type: 'rider' }).all(),
-      this.prisma.db.orm.public.Owner.include('wallet').all(),
-    ]);
-
-    type Candidate = {
-      kind: 'rider' | 'owner';
-      name: string;
-      walletId: number;
-      currency: string;
-      exact: boolean;
-    };
-    const candidates: Candidate[] = [];
-
-    for (const user of riders) {
-      const wallet = user.riderWallet;
-      if (!wallet) {
-        continue;
-      }
-      const name = this.riderDisplayName(user);
-      const normalized = this.normalizeLookupName(name);
-      const exact = normalized === needle;
-      const partial = !exact && normalized.includes(needle);
-      if (exact || partial) {
-        candidates.push({
-          kind: 'rider',
-          name,
-          walletId: wallet.id,
-          currency: wallet.currency,
-          exact,
-        });
-      }
-    }
-
-    for (const owner of owners) {
-      const wallet = owner.wallet;
-      if (!wallet) {
-        continue;
-      }
-      const normalized = this.normalizeLookupName(owner.name);
-      const exact = normalized === needle;
-      const partial = !exact && normalized.includes(needle);
-      if (exact || partial) {
-        candidates.push({
-          kind: 'owner',
-          name: owner.name,
-          walletId: wallet.id,
-          currency: wallet.currency,
-          exact,
-        });
-      }
-    }
-
-    const exactMatches = candidates.filter((candidate) => candidate.exact);
-    if (exactMatches.length === 1) {
-      const match = exactMatches[0]!;
-      return {
-        kind: match.kind,
-        name: match.name,
-        walletId: match.walletId,
-        currency: match.currency,
-      };
-    }
-    if (exactMatches.length > 1) {
-      apiBadRequest(AgentsCodes.multipleNameMatches);
-    }
-
-    const partialMatches = candidates.filter((candidate) => !candidate.exact);
-    if (partialMatches.length === 1) {
-      const match = partialMatches[0]!;
-      return {
-        kind: match.kind,
-        name: match.name,
-        walletId: match.walletId,
-        currency: match.currency,
-      };
-    }
-    if (partialMatches.length > 1) {
-      apiBadRequest(AgentsCodes.multipleNameMatchesNarrow);
-    }
-
-    throw new NotFoundException('No rider or owner matches that phone or name');
   }
 
   async listMyTransactions(actorUserId: number): Promise<LedgerTransaction[]> {

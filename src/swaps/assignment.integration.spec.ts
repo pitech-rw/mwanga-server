@@ -1,0 +1,310 @@
+import 'dotenv/config';
+import { ForbiddenException, HttpException } from '@nestjs/common';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { getSwapFullBatteryFee } from '../config/swap-fee.config.js';
+import { DEFAULT_CURRENCY } from '../config/default-currency.js';
+import { db } from '../prisma/db.js';
+import { LedgerService } from '../ledger/ledger.service.js';
+import { toCents } from '../ledger/money.js';
+import { ensureReceiptSequence, ensureSystemLedgerAccounts } from '../ledger/system-accounts.js';
+import { PrismaService } from '../prisma.service.js';
+import type { UploadsService } from '../uploads/uploads.service.js';
+import { AssignmentService } from './assignment.service.js';
+
+const errorCode = (error: unknown) =>
+  ((error as HttpException).getResponse() as { code?: string }).code;
+
+/** Real Postgres (DATABASE_URL). Use a disposable database. */
+describe.sequential('AssignmentService swap lifecycle (integration)', { timeout: 120_000 }, () => {
+  const prisma = { db } as PrismaService;
+  const ledger = new LedgerService(prisma);
+  const uploads = {
+    saveSwapVerificationPhoto: async () => ({ path: 'swap-verification-photos/test.jpg' }),
+    replaceStoredImageUrl: () => undefined,
+  } as unknown as UploadsService;
+  const service = new AssignmentService(prisma, ledger, uploads);
+  const ref = `a${Date.now()}`;
+  let seq = 0;
+  const uniq = (label: string) => `${ref}-${label}-${++seq}`;
+  const file = { buffer: Buffer.from('x') } as Express.Multer.File;
+
+  let roleId: number;
+  let companyAccountId: number;
+  const rate = () => getSwapFullBatteryFee();
+
+  beforeAll(async () => {
+    process.env['SWAP_FULL_BATTERY_FEE'] = '2.4';
+    process.env['SWAP_MAX_INCOMING_SOC'] = '20';
+    await db.connect({ url: process.env['DATABASE_URL']! });
+    await ensureSystemLedgerAccounts(db);
+    await ensureReceiptSequence(db);
+    roleId = (await db.orm.public.Role.orderBy((r) => r.id.asc()).first())!.id;
+    companyAccountId = (
+      await db.orm.public.CompanyAccount.create({
+        name: 'swap co',
+        accountNumber: uniq('co'),
+        currency: DEFAULT_CURRENCY,
+        balance: '100000.00',
+      })
+    ).id;
+  });
+
+  const actorOf = (user: { id: number; username: string }, stationId: number | null): AuthenticatedUser => ({
+    sub: user.id,
+    username: user.username,
+    type: 'swapper',
+    roleId,
+    stationId,
+    adminBypass: false,
+  });
+
+  /** One fresh rider + bike (with mounted pack) + station with a charged shelf pack + swapper. */
+  async function scenario(walletBalance: number) {
+    const n = uniq('sc');
+    const mkUser = (type: 'rider' | 'swapper' | 'agent', extra: Record<string, unknown> = {}) =>
+      db.orm.public.User.create({
+        username: `${n}-${type}`,
+        firstName: type,
+        lastName: 't',
+        email: `${n}-${type}@example.com`,
+        type,
+        roleId,
+        isActive: true,
+        ...extra,
+      });
+
+    const owner = await db.orm.public.Owner.create({ name: n, status: 'active' });
+    const station = await db.orm.public.Station.create({ code: n, name: n });
+    const swapper = await mkUser('swapper', { stationId: station.id });
+    const rider = await mkUser('rider', { ownerId: owner.id });
+    const riderWallet = await db.orm.public.Wallet.create({
+      userId: rider.id,
+      balance: '0.00',
+      currency: DEFAULT_CURRENCY,
+    });
+    await db.orm.public.NfcCard.create({
+      token: n,
+      serialNumber: n,
+      type: 'x',
+      status: 'active',
+      userId: rider.id,
+    });
+    const oldPack = await db.orm.public.Battery.create({ serialNumber: `${n}-old`, status: 'in_use', soc: 10 });
+    const newPack = await db.orm.public.Battery.create({
+      serialNumber: `${n}-new`,
+      status: 'available',
+      soc: 100,
+      stationId: station.id,
+    });
+    const bike = await db.orm.public.Bike.create({
+      plateNumber: n,
+      serialNumber: n,
+      model: 'm',
+      ownerId: owner.id,
+      userId: rider.id,
+      currentBatteryId: oldPack.id,
+    });
+
+    if (walletBalance > 0) {
+      const agentUser = await mkUser('agent');
+      const agent = await db.orm.public.Agent.create({ name: 'a', status: 'active', userId: agentUser.id });
+      const agentWallet = await db.orm.public.Wallet.create({
+        agentId: agent.id,
+        balance: '0.00',
+        currency: DEFAULT_CURRENCY,
+      });
+      await db.transaction(async (tx) => {
+        await ledger.creditFloatInTx(tx, {
+          walletId: agentWallet.id,
+          companyAccountId,
+          amount: walletBalance,
+          externalReference: uniq('fund'),
+        });
+        await ledger.transferAgentFloatInTx(tx, {
+          agentWalletId: agentWallet.id,
+          targetWalletId: riderWallet.id,
+          amount: walletBalance,
+          externalReference: uniq('topup'),
+          actorUserId: agentUser.id,
+        });
+      });
+    }
+
+    const dto = (incomingSoc = 10) => ({
+      userId: rider.id,
+      stationId: station.id,
+      bikeId: bike.id,
+      incomingBatterySerialNumber: oldPack.serialNumber,
+      outgoingBatterySerialNumber: newPack.serialNumber,
+      incomingSoc,
+    });
+    return { owner, station, swapper, rider, riderWallet, oldPack, newPack, bike, actor: actorOf(swapper, station.id), dto };
+  }
+
+  const walletBalance = async (id: number) => toCents((await db.orm.public.Wallet.first({ id }))!.balance);
+  const revenue = async () =>
+    toCents((await db.orm.public.RevenueAccount.where({ code: 'swap_fees' }).first())!.balance);
+
+  it('assign → photo → completed: fee debited once, packs swapped, fee inputs frozen', async () => {
+    const s = await scenario(100);
+    const revenueBefore = await revenue();
+
+    const assigned = await service.assignBattery(s.dto(10), s.actor);
+    const swapId = assigned.assignment.swapId;
+    expect(assigned.assignment.feeQuote.fee).toBe(0);
+    expect(await walletBalance(s.riderWallet.id)).toBe(10000); // nothing debited at assign
+
+    const photo = await service.uploadBatteryPercentagePhoto(swapId, file, 90, s.actor);
+    const expectedFee = Math.round(((90 - 10) / 100) * rate() * 100) / 100;
+    expect(photo.feeQuote.fee).toBe(expectedFee);
+
+    const row = await db.orm.public.SwapTransaction.first({ id: swapId });
+    expect(Number(row!.fullBatteryFee)).toBe(rate());
+    expect([row!.incomingSoc, row!.outgoingSoc]).toEqual([10, 90]);
+
+    const done = await service.completeSwap(swapId, 'completed', {}, s.actor);
+    expect(done.status).toBe('completed');
+    expect(done.paymentStatus).toBe('captured');
+    expect(await walletBalance(s.riderWallet.id)).toBe(10000 - toCents(expectedFee));
+    expect(await revenue()).toBe(revenueBefore + toCents(expectedFee));
+
+    const bike = await db.orm.public.Bike.first({ id: s.bike.id });
+    expect(bike!.currentBatteryId).toBe(s.newPack.id);
+    const returned = await db.orm.public.Battery.first({ id: s.oldPack.id });
+    expect([returned!.status, returned!.stationId, returned!.soc]).toEqual(['charging', s.station.id, 10]);
+    const issued = await db.orm.public.Battery.first({ id: s.newPack.id });
+    expect([issued!.status, issued!.stationId, issued!.soc, issued!.cycleCount]).toEqual(['in_use', null, 90, 1]);
+
+    const ledgerRow = await db.orm.public.LedgerTransaction.first({ swapTransactionId: swapId });
+    expect(done.walletBalanceAfter).toBe((10000 - toCents(expectedFee)) / 100);
+    expect(row!.paymentReference ?? ledgerRow!.id).toBeTruthy();
+    expect(ledgerRow!.actorUserId).toBe(s.swapper.id);
+  });
+
+  it('rejects any transition out of a terminal state (cancel/fail/complete after completed)', async () => {
+    const s = await scenario(100);
+    const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+    await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 80, s.actor);
+    await service.completeSwap(assignment.swapId, 'completed', {}, s.actor);
+    const balance = await walletBalance(s.riderWallet.id);
+
+    for (const action of ['cancelled', 'failed', 'completed'] as const) {
+      await expect(service.completeSwap(assignment.swapId, action, {}, s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.invalidTransition',
+      );
+    }
+    await expect(
+      service.completeSwap(assignment.swapId, 'collected' as never, {}, s.actor),
+    ).rejects.toSatisfy((e) => errorCode(e) === 'swaps.invalidAction');
+
+    expect(await walletBalance(s.riderWallet.id)).toBe(balance);
+    expect((await db.orm.public.Bike.first({ id: s.bike.id }))!.currentBatteryId).toBe(s.newPack.id);
+  });
+
+  it('parallel completes charge the rider exactly once', async () => {
+    const s = await scenario(100);
+    const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+    await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 100, s.actor);
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () => service.completeSwap(assignment.swapId, 'completed', {}, s.actor)),
+    );
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const feeTxs = (await db.orm.public.LedgerTransaction.where({ swapTransactionId: assignment.swapId }).all()).filter(
+      (t) => t.kind === 'swap_fee',
+    );
+    expect(feeTxs).toHaveLength(1);
+    expect(await walletBalance(s.riderWallet.id)).toBe(10000 - toCents(Math.round(0.9 * rate() * 100) / 100));
+  });
+
+  it('cannot complete before the photo / fee is finalized', async () => {
+    const s = await scenario(100);
+    const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+    await expect(service.completeSwap(assignment.swapId, 'completed', {}, s.actor)).rejects.toSatisfy(
+      (e) => errorCode(e) === 'swaps.verificationPhotoRequired',
+    );
+  });
+
+  it('blocks assign when the wallet cannot cover the worst-case fee', async () => {
+    const s = await scenario(0.5);
+    await expect(service.assignBattery(s.dto(10), s.actor)).rejects.toSatisfy(
+      (e) => errorCode(e) === 'swaps.insufficientBalanceForSwap',
+    );
+    expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('available');
+  });
+
+  it('allows only one open swap per bike', async () => {
+    const s = await scenario(100);
+    await service.assignBattery(s.dto(10), s.actor);
+    const second = await db.orm.public.Battery.create({
+      serialNumber: uniq('second'),
+      status: 'available',
+      soc: 100,
+      stationId: s.station.id,
+    });
+    await expect(
+      service.assignBattery({ ...s.dto(10), outgoingBatterySerialNumber: second.serialNumber }, s.actor),
+    ).rejects.toSatisfy((e) => errorCode(e) === 'swaps.swapAlreadyInProgress');
+  });
+
+  it('a swapper cannot act on another station, nor name another swapper', async () => {
+    const s = await scenario(100);
+    const other = await scenario(0);
+    await expect(service.assignBattery(s.dto(10), other.actor)).rejects.toBeInstanceOf(ForbiddenException);
+
+    await expect(
+      service.assignBattery({ ...s.dto(10), swapperId: other.swapper.id }, s.actor),
+    ).rejects.toSatisfy((e) => errorCode(e) === 'swaps.operatorMismatch');
+
+    const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+    await expect(
+      service.uploadBatteryPercentagePhoto(assignment.swapId, file, 50, other.actor),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.completeSwap(assignment.swapId, 'cancelled', {}, other.actor)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('locks the fee once finalized (admin may redo)', async () => {
+    const s = await scenario(100);
+    const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+    await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 60, s.actor);
+    await expect(
+      service.uploadBatteryPercentagePhoto(assignment.swapId, file, 10, s.actor),
+    ).rejects.toSatisfy((e) => errorCode(e) === 'swaps.feeLocked');
+    const admin = { ...s.actor, type: 'admin' as const, adminBypass: true };
+    await expect(service.uploadBatteryPercentagePhoto(assignment.swapId, file, 70, admin)).resolves.toBeTruthy();
+  });
+
+  it('cancel releases the reserved pack and charges nothing', async () => {
+    const s = await scenario(100);
+    const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+    expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('offline');
+
+    await service.completeSwap(assignment.swapId, 'cancelled', {}, s.actor);
+
+    expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('available');
+    expect((await db.orm.public.Bike.first({ id: s.bike.id }))!.currentBatteryId).toBe(s.oldPack.id);
+    expect(await walletBalance(s.riderWallet.id)).toBe(10000);
+  });
+
+  it('refund returns the fee to the wallet and revenue, once', async () => {
+    const s = await scenario(100);
+    const revenueBefore = await revenue();
+    const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+    await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 90, s.actor);
+    await service.completeSwap(assignment.swapId, 'completed', {}, s.actor);
+
+    const reversed = await service.refundSwap(assignment.swapId, s.actor, 'wrong pack');
+    expect(reversed.status).toBe('reversed');
+    expect(reversed.paymentStatus).toBe('reversed');
+    expect(await walletBalance(s.riderWallet.id)).toBe(10000);
+    expect(await revenue()).toBe(revenueBefore);
+
+    await expect(service.refundSwap(assignment.swapId, s.actor)).rejects.toSatisfy(
+      (e) => errorCode(e) === 'swaps.notRefundable',
+    );
+  });
+});

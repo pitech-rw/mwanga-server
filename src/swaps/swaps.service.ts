@@ -3,35 +3,14 @@ import { apiBadRequest } from '../errors/api-error.js';
 import { SwapsCodes } from '../errors/codes.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
 import { denyOrNotFoundForScopedRead, swapReadScope } from '../auth/read-scope.js';
-import { asNumeric, isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
-import type { PaymentStatus, SwapStatus, SwapTransaction } from '../prisma/types.js';
+import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import { PrismaService } from '../prisma.service.js';
 import { buildSwapReadQuery } from './swap-read.query.js';
 import { toSwapReadView, type SwapReadView } from './swap-read-view.js';
-import { toSwapOperateView, type SwapOperateView } from './swap-operate-view.js';
 import { CreateSwapDto } from './create-swap.dto.js';
-import { recordBatteryReading } from './record-battery-reading.js';
 import { requireSwapper } from './require-swapper.js';
-import { statusTimestampsForTransition } from './swap-status-timestamps.js';
+import { isOpenSwapStatus } from './swap-state-machine.js';
 import { UpdateSwapDto } from './update-swap.dto.js';
-
-const swapStatusMap = {
-  initiated: 'initiated',
-  assigned: 'assigned',
-  collected: 'collected',
-  installed: 'installed',
-  completed: 'completed',
-  failed: 'failed',
-  cancelled: 'cancelled',
-  reversed: 'reversed',
-} as const satisfies Record<string, SwapStatus>;
-
-const paymentStatusMap = {
-  pending: 'pending',
-  captured: 'captured',
-  failed: 'failed',
-  reversed: 'reversed',
-} as const satisfies Record<string, PaymentStatus>;
 
 @Injectable()
 export class SwapsService {
@@ -78,16 +57,8 @@ export class SwapsService {
     return toSwapReadView(swap);
   }
 
+  /** Manual record (admin). Always `initiated`, unpaid; no ledger or battery side-effects. */
   async create(data: CreateSwapDto): Promise<SwapReadView> {
-    const status = data.status ? swapStatusMap[data.status as keyof typeof swapStatusMap] : 'initiated';
-    const paymentStatus = data.paymentStatus
-      ? paymentStatusMap[data.paymentStatus as keyof typeof paymentStatusMap]
-      : 'pending';
-
-    if (!status || !paymentStatus) {
-      apiBadRequest(SwapsCodes.invalidSwapOrPaymentStatus);
-    }
-
     if (data.swapperId !== undefined) {
       await requireSwapper(this.prisma, data.swapperId);
     }
@@ -100,19 +71,10 @@ export class SwapsService {
           stationId: data.stationId,
           cardId: data.cardId,
           swapperId: data.swapperId,
-          oldBatteryId: data.oldBatteryId,
-          newBatteryId: data.newBatteryId,
-          status,
-          paymentStatus,
-          fee: asNumeric(data.fee ?? 0),
-          walletBalanceAfter: asNumeric(data.walletBalanceAfter ?? 0),
-          paymentReference: data.paymentReference,
+          status: 'initiated',
+          paymentStatus: 'pending',
           notes: data.notes,
-          ...statusTimestampsForTransition(status),
         });
-
-        await recordBatteryReading(tx, created.id, data.oldBatteryId, 'in');
-        await recordBatteryReading(tx, created.id, data.newBatteryId, 'out');
 
         const swap = await buildSwapReadQuery(tx).first({ id: created.id });
 
@@ -131,87 +93,26 @@ export class SwapsService {
     }
   }
 
+  /** Operational metadata only (swapper, notes) while the swap is still open. */
   async update(id: number, data: UpdateSwapDto, ctx: ReadScopeContext): Promise<SwapReadView> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
 
-    const status = data.status ? swapStatusMap[data.status as keyof typeof swapStatusMap] : undefined;
-    const paymentStatus = data.paymentStatus
-      ? paymentStatusMap[data.paymentStatus as keyof typeof paymentStatusMap]
-      : undefined;
-
-    if (data.status && !status) {
-      apiBadRequest(SwapsCodes.invalidSwapStatus);
-    }
-
-    if (data.paymentStatus && !paymentStatus) {
-      apiBadRequest(SwapsCodes.invalidPaymentStatus);
+    if (!isOpenSwapStatus(existing.status)) {
+      apiBadRequest(SwapsCodes.invalidTransition);
     }
 
     if (data.swapperId !== undefined) {
       await requireSwapper(this.prisma, data.swapperId);
     }
 
-    try {
-      const swap = await this.prisma.db.transaction(async (tx) => {
-        const updated = await tx.orm.public.SwapTransaction.where({ id }).update(
-            withoutUndefined({
-              userId: data.userId,
-              bikeId: data.bikeId,
-              stationId: data.stationId,
-              cardId: data.cardId,
-              swapperId: data.swapperId,
-              oldBatteryId: data.oldBatteryId,
-              newBatteryId: data.newBatteryId,
-              status,
-              paymentStatus,
-              fee: data.fee === undefined ? undefined : asNumeric(data.fee),
-              walletBalanceAfter:
-                data.walletBalanceAfter === undefined ? undefined : asNumeric(data.walletBalanceAfter),
-              paymentReference: data.paymentReference,
-              notes: data.notes,
-              ...(status ? statusTimestampsForTransition(status) : {}),
-            }),
-          );
+    const updated = await this.prisma.db.orm.public.SwapTransaction.where({ id }).update(
+      withoutUndefined({ swapperId: data.swapperId, notes: data.notes }),
+    );
 
-        if (!updated) {
-          return null;
-        }
-
-        if (data.oldBatteryId !== undefined) {
-          await recordBatteryReading(tx, id, data.oldBatteryId, 'in');
-        }
-
-        if (data.newBatteryId !== undefined) {
-          await recordBatteryReading(tx, id, data.newBatteryId, 'out');
-        }
-
-        const row = await buildSwapReadQuery(tx).first({ id });
-        return row ? toSwapReadView(row) : null;
-      });
-
-      if (!swap) {
-        throw new NotFoundException(`Swap transaction with id ${id} not found`);
-      }
-
-      return swap;
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        apiBadRequest(SwapsCodes.updateFailed);
-      }
-
-      throw error;
-    }
-  }
-
-  async remove(id: number, ctx: ReadScopeContext): Promise<SwapOperateView> {
-    await this.findOne(id, ctx);
-
-    const swap = await this.prisma.db.orm.public.SwapTransaction.where({ id }).delete();
-
-    if (!swap) {
+    if (!updated) {
       throw new NotFoundException(`Swap transaction with id ${id} not found`);
     }
 
-    return toSwapOperateView(swap);
+    return this.findOne(id, ctx);
   }
 }

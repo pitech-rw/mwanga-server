@@ -17,7 +17,7 @@ export class CompanyAccountsService {
   ) {}
 
   private presentCompanyAccount(account: CompanyAccount): CompanyAccount {
-    return { ...account, currency: DEFAULT_CURRENCY };
+    return account;
   }
 
   async findAll(): Promise<CompanyAccount[]> {

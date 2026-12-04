@@ -1,4 +1,11 @@
-import type { LedgerDirection, LedgerTransactionKind } from '../prisma/types.js';
+import type {
+  LedgerDirection,
+  LedgerLine,
+  LedgerTransaction,
+  LedgerTransactionKind,
+} from '../prisma/types.js';
+
+export type LedgerTransactionWithLines = LedgerTransaction & { lines: LedgerLine[] };
 
 export type LedgerLineInput = {
   direction: LedgerDirection;
@@ -10,7 +17,8 @@ export type LedgerLineInput = {
 
 export type PostTransactionInput = {
   kind: LedgerTransactionKind;
-  lines: readonly [LedgerLineInput, LedgerLineInput];
+  /** Balanced lines: at least one debit and one credit, Σdebit = Σcredit. */
+  lines: readonly LedgerLineInput[];
   externalReference?: string;
   idempotencyKey?: string;
   actorUserId?: number;
@@ -23,3 +31,12 @@ export const DEFAULT_REVENUE_ACCOUNT_CODE = 'swap_fees';
 
 /** Contra account for verified inbound bank transfers credited to company float. */
 export const COMPANY_FLOAT_SOURCE_REVENUE_CODE = 'company_float_source';
+
+/** Company-funded top-up promotions (discount absorbed by the company). */
+export const PROMO_EXPENSE_ACCOUNT_CODE = 'promo_expense';
+
+/** Output VAT collected inside swap fees, owed to the tax authority. */
+export const TAX_PAYABLE_ACCOUNT_CODE = 'tax_payable';
+
+/** Balances released from erased accounts. */
+export const FORFEITED_BALANCES_ACCOUNT_CODE = 'forfeited_balances';

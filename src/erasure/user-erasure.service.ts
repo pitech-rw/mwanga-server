@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma.service.js';
 import type { User } from '../prisma/types.js';
 import { NON_TERMINAL_SWAP_STATUSES } from './erasure.constants.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import { erasedUserPlaceholders } from './erased-user-placeholders.js';
 
 export type ErasurePreconditionOptions = {
@@ -17,6 +18,7 @@ export class UserErasureService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploadsService: UploadsService,
+    private readonly ledger: LedgerService,
   ) {}
 
   async assertCanErase(userId: number, options?: ErasurePreconditionOptions): Promise<User> {
@@ -132,6 +134,27 @@ export class UserErasureService {
 
     await this.prisma.db.transaction(async (tx) => {
       const now = new Date();
+
+      // Acknowledged forfeiture must leave a ledger trail: move every remaining balance held by this
+      // user (rider wallet, owner fleet wallet, agent float) to `forfeited_balances` before scrubbing.
+      const holderWallets = [
+        await tx.orm.public.Wallet.first({ userId }),
+        await tx.orm.public.Wallet.where({
+          ownerId: (await tx.orm.public.Owner.first({ userId }))?.id ?? -1,
+        }).first(),
+        await tx.orm.public.Wallet.where({
+          agentId: (await tx.orm.public.Agent.first({ userId }))?.id ?? -1,
+        }).first(),
+      ];
+      for (const wallet of holderWallets) {
+        if (wallet) {
+          await this.ledger.forfeitWalletBalanceInTx(tx, {
+            walletId: wallet.id,
+            actorUserId: userId,
+            reason: `Balance forfeited on account erasure (user ${userId})`,
+          });
+        }
+      }
 
       const bikes = await tx.orm.public.Bike.where({ userId }).all();
       for (const bike of bikes) {

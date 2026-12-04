@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'47fbed6280cce521a55ff31628e00e5c780b15f03cd679c33f41be126120e23b'>;
+  StorageHashBase<'2eb350cb953a12c33ad036af920f172e33e5e3c450f8ac229673e668fbdb0fc8'>;
 export type ExecutionHash =
   ExecutionHashBase<'9239c308c12c5f3fc1311909d11af172bdc69990cfe831ab83eea6863386ad7b'>;
 export type ProfileHash =
@@ -330,8 +330,20 @@ type FieldTypeOverrides = {
       };
       readonly LedgerTransaction: {
         readonly kind: {
-          readonly output: 'float_topup' | 'agent_topup' | 'swap_fee' | 'adjustment';
-          readonly input: 'float_topup' | 'agent_topup' | 'swap_fee' | 'adjustment';
+          readonly output:
+            | 'float_topup'
+            | 'agent_topup'
+            | 'swap_fee'
+            | 'swap_refund'
+            | 'forfeiture'
+            | 'adjustment';
+          readonly input:
+            | 'float_topup'
+            | 'agent_topup'
+            | 'swap_fee'
+            | 'swap_refund'
+            | 'forfeiture'
+            | 'adjustment';
         };
       };
       readonly SwapTransaction: {
@@ -341,23 +353,9 @@ type FieldTypeOverrides = {
         };
         readonly status: {
           readonly output:
-            | 'initiated'
-            | 'assigned'
-            | 'collected'
-            | 'installed'
-            | 'completed'
-            | 'failed'
-            | 'cancelled'
-            | 'reversed';
+            'initiated' | 'assigned' | 'completed' | 'failed' | 'cancelled' | 'reversed';
           readonly input:
-            | 'initiated'
-            | 'assigned'
-            | 'collected'
-            | 'installed'
-            | 'completed'
-            | 'failed'
-            | 'cancelled'
-            | 'reversed';
+            'initiated' | 'assigned' | 'completed' | 'failed' | 'cancelled' | 'reversed';
         };
       };
       readonly User: {
@@ -469,8 +467,10 @@ type ColumnTypeOverrides = {
     };
     readonly LedgerTransaction: {
       readonly kind: {
-        readonly output: 'float_topup' | 'agent_topup' | 'swap_fee' | 'adjustment';
-        readonly input: 'float_topup' | 'agent_topup' | 'swap_fee' | 'adjustment';
+        readonly output:
+          'float_topup' | 'agent_topup' | 'swap_fee' | 'swap_refund' | 'forfeiture' | 'adjustment';
+        readonly input:
+          'float_topup' | 'agent_topup' | 'swap_fee' | 'swap_refund' | 'forfeiture' | 'adjustment';
       };
     };
     readonly SwapTransaction: {
@@ -480,23 +480,9 @@ type ColumnTypeOverrides = {
       };
       readonly status: {
         readonly output:
-          | 'initiated'
-          | 'assigned'
-          | 'collected'
-          | 'installed'
-          | 'completed'
-          | 'failed'
-          | 'cancelled'
-          | 'reversed';
+          'initiated' | 'assigned' | 'completed' | 'failed' | 'cancelled' | 'reversed';
         readonly input:
-          | 'initiated'
-          | 'assigned'
-          | 'collected'
-          | 'installed'
-          | 'completed'
-          | 'failed'
-          | 'cancelled'
-          | 'reversed';
+          'initiated' | 'assigned' | 'completed' | 'failed' | 'cancelled' | 'reversed';
       };
     };
     readonly User: {
@@ -578,6 +564,7 @@ export namespace Models {
     idempotencyKey: FieldOutputTypes['public']['AgentTopUpReceipt']['idempotencyKey'];
     ledgerTransactionId: FieldOutputTypes['public']['AgentTopUpReceipt']['ledgerTransactionId'];
     locale: FieldOutputTypes['public']['AgentTopUpReceipt']['locale'];
+    ownerId: FieldOutputTypes['public']['AgentTopUpReceipt']['ownerId'];
     pricingVersion: FieldOutputTypes['public']['AgentTopUpReceipt']['pricingVersion'];
     receiptNumber: FieldOutputTypes['public']['AgentTopUpReceipt']['receiptNumber'];
     reprintCount: FieldOutputTypes['public']['AgentTopUpReceipt']['reprintCount'];
@@ -588,9 +575,10 @@ export namespace Models {
     walletId: FieldOutputTypes['public']['AgentTopUpReceipt']['walletId'];
     agent: public_Agent;
     ledgerTransaction: public_LedgerTransaction;
-    riderUser: public_User;
+    owner: public_Owner | null;
+    riderUser: public_User | null;
     wallet: public_Wallet;
-    readonly [RelationKeys]?: 'agent' | 'ledgerTransaction' | 'riderUser' | 'wallet';
+    readonly [RelationKeys]?: 'agent' | 'ledgerTransaction' | 'owner' | 'riderUser' | 'wallet';
   };
   export type public_AuditLog = {
     action: FieldOutputTypes['public']['AuditLog']['action'];
@@ -767,16 +755,6 @@ export namespace Models {
     inventoryItem: public_InventoryItem | null;
     readonly [RelationKeys]?: 'actor' | 'inventoryItem';
   };
-  export type public_LedgerEntry = {
-    amount: FieldOutputTypes['public']['LedgerEntry']['amount'];
-    createdAt: FieldOutputTypes['public']['LedgerEntry']['createdAt'];
-    description: FieldOutputTypes['public']['LedgerEntry']['description'];
-    eventType: FieldOutputTypes['public']['LedgerEntry']['eventType'];
-    id: FieldOutputTypes['public']['LedgerEntry']['id'];
-    swapTransactionId: FieldOutputTypes['public']['LedgerEntry']['swapTransactionId'];
-    swapTransaction: public_SwapTransaction;
-    readonly [RelationKeys]?: 'swapTransaction';
-  };
   export type public_LedgerLine = {
     amount: FieldOutputTypes['public']['LedgerLine']['amount'];
     companyAccountId: FieldOutputTypes['public']['LedgerLine']['companyAccountId'];
@@ -835,8 +813,9 @@ export namespace Models {
     bikes: public_Bike[];
     portalUser: public_User | null;
     riders: public_User[];
+    topUpReceipts: public_AgentTopUpReceipt[];
     wallet: public_Wallet | null;
-    readonly [RelationKeys]?: 'bikes' | 'portalUser' | 'riders' | 'wallet';
+    readonly [RelationKeys]?: 'bikes' | 'portalUser' | 'riders' | 'topUpReceipts' | 'wallet';
   };
   export type public_Permission = {
     id: FieldOutputTypes['public']['Permission']['id'];
@@ -858,6 +837,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['RevenueAccount']['createdAt'];
     currency: FieldOutputTypes['public']['RevenueAccount']['currency'];
     id: FieldOutputTypes['public']['RevenueAccount']['id'];
+    kind: FieldOutputTypes['public']['RevenueAccount']['kind'];
     name: FieldOutputTypes['public']['RevenueAccount']['name'];
     updatedAt: FieldOutputTypes['public']['RevenueAccount']['updatedAt'];
     ledgerLines: public_LedgerLine[];
@@ -897,16 +877,17 @@ export namespace Models {
     bikeId: FieldOutputTypes['public']['SwapTransaction']['bikeId'];
     cancelledAt: FieldOutputTypes['public']['SwapTransaction']['cancelledAt'];
     cardId: FieldOutputTypes['public']['SwapTransaction']['cardId'];
-    collectedAt: FieldOutputTypes['public']['SwapTransaction']['collectedAt'];
     completedAt: FieldOutputTypes['public']['SwapTransaction']['completedAt'];
     createdAt: FieldOutputTypes['public']['SwapTransaction']['createdAt'];
     failedAt: FieldOutputTypes['public']['SwapTransaction']['failedAt'];
     fee: FieldOutputTypes['public']['SwapTransaction']['fee'];
+    fullBatteryFee: FieldOutputTypes['public']['SwapTransaction']['fullBatteryFee'];
     id: FieldOutputTypes['public']['SwapTransaction']['id'];
-    installedAt: FieldOutputTypes['public']['SwapTransaction']['installedAt'];
+    incomingSoc: FieldOutputTypes['public']['SwapTransaction']['incomingSoc'];
     newBatteryId: FieldOutputTypes['public']['SwapTransaction']['newBatteryId'];
     notes: FieldOutputTypes['public']['SwapTransaction']['notes'];
     oldBatteryId: FieldOutputTypes['public']['SwapTransaction']['oldBatteryId'];
+    outgoingSoc: FieldOutputTypes['public']['SwapTransaction']['outgoingSoc'];
     paymentReference: FieldOutputTypes['public']['SwapTransaction']['paymentReference'];
     paymentStatus: FieldOutputTypes['public']['SwapTransaction']['paymentStatus'];
     stationId: FieldOutputTypes['public']['SwapTransaction']['stationId'];
@@ -919,7 +900,6 @@ export namespace Models {
     bike: public_Bike;
     card: public_NfcCard;
     incidents: public_Incident[];
-    ledgerEntries: public_LedgerEntry[];
     ledgerTransactions: public_LedgerTransaction[];
     newBattery: public_Battery | null;
     oldBattery: public_Battery | null;
@@ -932,7 +912,6 @@ export namespace Models {
       | 'bike'
       | 'card'
       | 'incidents'
-      | 'ledgerEntries'
       | 'ledgerTransactions'
       | 'newBattery'
       | 'oldBattery'
@@ -1060,7 +1039,6 @@ export declare const models: {
     IncidentMessage: Models.public_IncidentMessage;
     InventoryItem: Models.public_InventoryItem;
     InventoryMovement: Models.public_InventoryMovement;
-    LedgerEntry: Models.public_LedgerEntry;
     LedgerLine: Models.public_LedgerLine;
     LedgerTransaction: Models.public_LedgerTransaction;
     NfcCard: Models.public_NfcCard;
@@ -1279,6 +1257,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly ownerId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly pricingVersion: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -1304,7 +1288,7 @@ type ContractBase = Omit<
                 readonly riderUserId: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly taxAmount: {
@@ -1356,6 +1340,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'AgentTopUpReceipt_ownerId_idx_e2d0c1ef';
+                  readonly prefix: 'AgentTopUpReceipt_ownerId_idx';
+                  readonly columns: readonly ['ownerId'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'AgentTopUpReceipt_riderUserId_idx_22e5177d';
                   readonly prefix: 'AgentTopUpReceipt_riderUserId_idx';
                   readonly columns: readonly ['riderUserId'];
@@ -1402,6 +1392,18 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AgentTopUpReceipt';
+                    readonly columns: readonly ['ownerId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Owner';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -2591,77 +2593,6 @@ type ContractBase = Omit<
                 },
               ];
             };
-            readonly LedgerEntry: {
-              columns: {
-                readonly amount: {
-                  readonly dataType: 'pg/numeric';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
-                  readonly many: false;
-                };
-                readonly createdAt: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly description: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly eventType: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly id: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'function';
-                    readonly expression: 'autoincrement()';
-                  };
-                  readonly many: false;
-                };
-                readonly swapTransactionId: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-              };
-              primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [];
-              indexes: readonly [
-                {
-                  readonly name: 'LedgerEntry_swapTransactionId_idx_64f4df5e';
-                  readonly prefix: 'LedgerEntry_swapTransactionId_idx';
-                  readonly columns: readonly ['swapTransactionId'];
-                  readonly unique: false;
-                },
-              ];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'LedgerEntry';
-                    readonly columns: readonly ['swapTransactionId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'SwapTransaction';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-              ];
-            };
             readonly LedgerLine: {
               columns: {
                 readonly amount: {
@@ -3238,6 +3169,16 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly kind: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'revenue'>;
+                  };
+                  readonly many: false;
+                };
                 readonly name: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -3414,13 +3355,6 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly collectedAt: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: true;
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
                 readonly completedAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -3454,6 +3388,13 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
                   readonly many: false;
                 };
+                readonly fullBatteryFee: {
+                  readonly dataType: 'pg/numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                  readonly many: false;
+                };
                 readonly id: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -3464,11 +3405,10 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
-                readonly installedAt: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
+                readonly incomingSoc: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
-                  readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
                 readonly newBatteryId: {
@@ -3484,6 +3424,12 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly oldBatteryId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly outgoingSoc: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
@@ -4222,7 +4168,14 @@ type ContractBase = Omit<
             };
             readonly LedgerTransactionKind: {
               readonly kind: 'valueSet';
-              readonly values: readonly ['float_topup', 'agent_topup', 'swap_fee', 'adjustment'];
+              readonly values: readonly [
+                'float_topup',
+                'agent_topup',
+                'swap_fee',
+                'swap_refund',
+                'forfeiture',
+                'adjustment',
+              ];
             };
             readonly PaymentStatus: {
               readonly kind: 'valueSet';
@@ -4237,8 +4190,6 @@ type ContractBase = Omit<
               readonly values: readonly [
                 'initiated',
                 'assigned',
-                'collected',
-                'installed',
                 'completed',
                 'failed',
                 'cancelled',
@@ -4309,10 +4260,6 @@ type ContractBase = Omit<
     readonly InventoryMovement: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'InventoryMovement';
-    };
-    readonly LedgerEntry: {
-      readonly namespace: 'public' & NamespaceId;
-      readonly model: 'LedgerEntry';
     };
     readonly LedgerLine: {
       readonly namespace: 'public' & NamespaceId;
@@ -4520,6 +4467,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly ownerId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly pricingVersion: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -4533,7 +4484,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly riderUserId: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly taxAmount: {
@@ -4586,10 +4537,22 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['id'];
                 };
               };
+              readonly owner: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Owner';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['ownerId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
               readonly riderUser: {
                 readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
                 readonly cardinality: 'N:1';
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly on: {
                   readonly localFields: readonly ['riderUserId'];
                   readonly targetFields: readonly ['id'];
@@ -4626,6 +4589,7 @@ type ContractBase = Omit<
                 readonly idempotencyKey: { readonly column: 'idempotencyKey' };
                 readonly ledgerTransactionId: { readonly column: 'ledgerTransactionId' };
                 readonly locale: { readonly column: 'locale' };
+                readonly ownerId: { readonly column: 'ownerId' };
                 readonly pricingVersion: { readonly column: 'pricingVersion' };
                 readonly receiptNumber: { readonly column: 'receiptNumber' };
                 readonly reprintCount: { readonly column: 'reprintCount' };
@@ -5685,68 +5649,6 @@ type ContractBase = Omit<
               };
             };
           };
-          readonly LedgerEntry: {
-            readonly fields: {
-              readonly amount: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
-                };
-              };
-              readonly createdAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly description: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly eventType: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly id: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
-              readonly swapTransactionId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
-            };
-            readonly relations: {
-              readonly swapTransaction: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'SwapTransaction';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['swapTransactionId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-            };
-            readonly storage: {
-              readonly table: 'LedgerEntry';
-              readonly namespaceId: 'public';
-              readonly fields: {
-                readonly amount: { readonly column: 'amount' };
-                readonly createdAt: { readonly column: 'createdAt' };
-                readonly description: { readonly column: 'description' };
-                readonly eventType: { readonly column: 'eventType' };
-                readonly id: { readonly column: 'id' };
-                readonly swapTransactionId: { readonly column: 'swapTransactionId' };
-              };
-            };
-          };
           readonly LedgerLine: {
             readonly fields: {
               readonly amount: {
@@ -6121,6 +6023,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['ownerId'];
                 };
               };
+              readonly topUpReceipts: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AgentTopUpReceipt';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['ownerId'];
+                };
+              };
               readonly wallet: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -6250,6 +6163,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly kind: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly name: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -6285,6 +6202,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly currency: { readonly column: 'currency' };
                 readonly id: { readonly column: 'id' };
+                readonly kind: { readonly column: 'kind' };
                 readonly name: { readonly column: 'name' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -6493,14 +6411,6 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
-              readonly collectedAt: {
-                readonly nullable: true;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
               readonly completedAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -6533,17 +6443,21 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
                 };
               };
+              readonly fullBatteryFee: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
-              readonly installedAt: {
+              readonly incomingSoc: {
                 readonly nullable: true;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly newBatteryId: {
                 readonly nullable: true;
@@ -6554,6 +6468,10 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly oldBatteryId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly outgoingSoc: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
@@ -6635,17 +6553,6 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'Incident';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['swapTransactionId'];
-                };
-              };
-              readonly ledgerEntries: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'LedgerEntry';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -6741,16 +6648,17 @@ type ContractBase = Omit<
                 readonly bikeId: { readonly column: 'bikeId' };
                 readonly cancelledAt: { readonly column: 'cancelledAt' };
                 readonly cardId: { readonly column: 'cardId' };
-                readonly collectedAt: { readonly column: 'collectedAt' };
                 readonly completedAt: { readonly column: 'completedAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly failedAt: { readonly column: 'failedAt' };
                 readonly fee: { readonly column: 'fee' };
+                readonly fullBatteryFee: { readonly column: 'fullBatteryFee' };
                 readonly id: { readonly column: 'id' };
-                readonly installedAt: { readonly column: 'installedAt' };
+                readonly incomingSoc: { readonly column: 'incomingSoc' };
                 readonly newBatteryId: { readonly column: 'newBatteryId' };
                 readonly notes: { readonly column: 'notes' };
                 readonly oldBatteryId: { readonly column: 'oldBatteryId' };
+                readonly outgoingSoc: { readonly column: 'outgoingSoc' };
                 readonly paymentReference: { readonly column: 'paymentReference' };
                 readonly paymentStatus: { readonly column: 'paymentStatus' };
                 readonly stationId: { readonly column: 'stationId' };
@@ -7449,6 +7357,8 @@ type ContractBase = Omit<
               { readonly name: 'float_topup'; readonly value: 'float_topup' },
               { readonly name: 'agent_topup'; readonly value: 'agent_topup' },
               { readonly name: 'swap_fee'; readonly value: 'swap_fee' },
+              { readonly name: 'swap_refund'; readonly value: 'swap_refund' },
+              { readonly name: 'forfeiture'; readonly value: 'forfeiture' },
               { readonly name: 'adjustment'; readonly value: 'adjustment' },
             ];
           };
@@ -7473,8 +7383,6 @@ type ContractBase = Omit<
             readonly members: readonly [
               { readonly name: 'initiated'; readonly value: 'initiated' },
               { readonly name: 'assigned'; readonly value: 'assigned' },
-              { readonly name: 'collected'; readonly value: 'collected' },
-              { readonly name: 'installed'; readonly value: 'installed' },
               { readonly name: 'completed'; readonly value: 'completed' },
               { readonly name: 'failed'; readonly value: 'failed' },
               { readonly name: 'cancelled'; readonly value: 'cancelled' },
@@ -7563,6 +7471,8 @@ type ContractBase = Omit<
             { readonly name: 'float_topup'; readonly value: 'float_topup' },
             { readonly name: 'agent_topup'; readonly value: 'agent_topup' },
             { readonly name: 'swap_fee'; readonly value: 'swap_fee' },
+            { readonly name: 'swap_refund'; readonly value: 'swap_refund' },
+            { readonly name: 'forfeiture'; readonly value: 'forfeiture' },
             { readonly name: 'adjustment'; readonly value: 'adjustment' },
           ];
           readonly PaymentStatus: readonly [
@@ -7578,8 +7488,6 @@ type ContractBase = Omit<
           readonly SwapStatus: readonly [
             { readonly name: 'initiated'; readonly value: 'initiated' },
             { readonly name: 'assigned'; readonly value: 'assigned' },
-            { readonly name: 'collected'; readonly value: 'collected' },
-            { readonly name: 'installed'; readonly value: 'installed' },
             { readonly name: 'completed'; readonly value: 'completed' },
             { readonly name: 'failed'; readonly value: 'failed' },
             { readonly name: 'cancelled'; readonly value: 'cancelled' },

@@ -193,10 +193,7 @@ export class UsersService {
   async create(data: CreateUserDto): Promise<SafeUser> {
     assertOwnerTypeInvariant(data.type as UserType, data.ownerId ?? null);
 
-    if (data.type === 'rider') {
-      if (data.ownerId == null) {
-        apiBadRequest(UsersCodes.riderRequiresOwner);
-      }
+    if (data.type === 'rider' && data.ownerId != null) {
       const owner = await this.prisma.db.orm.public.Owner.first({ id: data.ownerId });
       if (!owner) {
         apiBadRequest(UsersCodes.ownerNotFound, { params: { ownerId: data.ownerId } });
@@ -419,9 +416,13 @@ export class UsersService {
     }
 
     try {
-      const user = await this.userQuery()
-        .where({ id })
-        .update(
+      const user = await this.prisma.db.transaction(async (tx) => {
+        const updated = await tx.orm.public.User.include('role')
+          .include('assignedStation')
+          .include('fleetOwner')
+          .include('riderWallet')
+          .where({ id })
+          .update(
           withoutUndefined({
             username: data.username,
             firstName: data.firstName,
@@ -440,9 +441,40 @@ export class UsersService {
           }),
         );
 
-      if (!user) {
-        throw new NotFoundException(`User with id ${id} not found`);
-      }
+        if (!updated) {
+          throw new NotFoundException(`User with id ${id} not found`);
+        }
+
+        // Changing type must not leave a rider/owner without the wallet the money flows need.
+        if (updated.type === 'rider' && !(await tx.orm.public.Wallet.first({ userId: id }))) {
+          await tx.orm.public.Wallet.create({
+            userId: id,
+            balance: asNumeric(0),
+            currency: DEFAULT_CURRENCY,
+          });
+        }
+        if (updated.type === 'owner') {
+          let owner = await tx.orm.public.Owner.first({ userId: id });
+          if (!owner) {
+            owner = await tx.orm.public.Owner.create({
+              name: [updated.firstName, updated.lastName].filter(Boolean).join(' ').trim() || updated.username,
+              email: updated.email,
+              phone: updated.phone,
+              status: 'active',
+              userId: id,
+            });
+          }
+          if (!(await tx.orm.public.Wallet.first({ ownerId: owner.id }))) {
+            await tx.orm.public.Wallet.create({
+              ownerId: owner.id,
+              balance: asNumeric(0),
+              currency: DEFAULT_CURRENCY,
+            });
+          }
+        }
+
+        return updated;
+      });
 
       if (data.image !== undefined) {
         this.uploadsService.replaceStoredImageUrl(existing.image, data.image);

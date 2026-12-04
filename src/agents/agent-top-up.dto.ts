@@ -14,7 +14,7 @@ export class AgentTopUpDto {
   @Min(1)
   walletId: number;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   amount: number;
 

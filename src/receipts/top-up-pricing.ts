@@ -7,6 +7,12 @@ import {
   type DiscountRule,
 } from './receipt-config.js';
 
+/**
+ * `amount` is the wallet credit the rider receives. A discount is company-funded: the rider (agent)
+ * hands over `cashCollected = amount - discount`, the wallet still gets `amount`, and the discount is
+ * booked to the promo-expense account. `taxAmount` is the VAT *included* in `walletCredit`, shown for
+ * information only — VAT is recognised when the wallet balance is spent on swap fees.
+ */
 export type TopUpQuote = {
   cashCollected: number;
   discountAmount: number;
@@ -61,18 +67,19 @@ export function quoteTopUp(amount: number, discountCode?: string): TopUpQuote {
 
   assertPositiveStep(amount, step);
 
-  const cashCollected = roundMoney(amount);
+  const cashCollected = roundMoney(amount); // wallet credit before discount
   const { discountAmount, discountCode: appliedCode } = resolveDiscount(discountCode, rules);
-  const taxableBase = roundMoney(Math.max(0, cashCollected - discountAmount));
-  const taxAmount = roundMoney((taxableBase * taxRateBps) / 10_000);
-  const walletCredit = taxableBase;
+  const walletCredit = cashCollected;
+  const cashDue = roundMoney(cashCollected - discountAmount);
+  const taxableBase = walletCredit;
+  const taxAmount = taxRateBps > 0 ? roundMoney((taxableBase * taxRateBps) / (10_000 + taxRateBps)) : 0;
 
-  if (!(walletCredit > 0)) {
+  if (!(cashDue > 0)) {
     apiBadRequest(ReceiptCodes.walletCreditZero);
   }
 
   return {
-    cashCollected,
+    cashCollected: cashDue,
     discountAmount,
     discountCode: appliedCode,
     taxableBase,

@@ -24,6 +24,7 @@ import { LedgerModule } from './ledger/ledger.module.js';
 import { CompanyAccountsModule } from './company-accounts/company-accounts.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { ErasureModule } from './erasure/erasure.module.js';
+import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { ErasureModule } from './erasure/erasure.module.js';
     IncidentsModule,
     UploadsModule,
     ErasureModule,
+    ReconciliationModule,
   ],
   controllers: [AppController],
   providers: [

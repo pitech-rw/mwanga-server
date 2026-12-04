@@ -52,6 +52,7 @@ export const OwnersCodes = {
 } as const;
 
 export const WalletsCodes = {
+  notEmptyOrHasHistory: 'wallets.notEmptyOrHasHistory',
   ownerNotFound: 'wallets.ownerNotFound',
   walletExists: 'wallets.walletExists',
 } as const;
@@ -125,6 +126,15 @@ export const SwapsCodes = {
   ownerUserNotLinked: 'swaps.ownerUserNotLinked',
   cannotOperateSwap: 'swaps.cannotOperateSwap',
   accountInactive: 'swaps.accountInactive',
+  invalidTransition: 'swaps.invalidTransition',
+  invalidAction: 'swaps.invalidAction',
+  insufficientBalanceForSwap: 'swaps.insufficientBalanceForSwap',
+  swapAlreadyInProgress: 'swaps.swapAlreadyInProgress',
+  wrongStation: 'swaps.wrongStation',
+  operatorMismatch: 'swaps.operatorMismatch',
+  feeLocked: 'swaps.feeLocked',
+  notRefundable: 'swaps.notRefundable',
+  manualCreateInitiatedOnly: 'swaps.manualCreateInitiatedOnly',
 } as const;
 
 export const UploadsCodes = {
@@ -173,6 +183,13 @@ export const IncidentsCodes = {
 export const LedgerCodes = {
   lineSingleAccount: 'ledger.lineSingleAccount',
   exactlyTwoLines: 'ledger.exactlyTwoLines',
+  minTwoLines: 'ledger.minTwoLines',
+  amountPrecision: 'ledger.amountPrecision',
+  accountCodeMissing: 'ledger.accountCodeMissing',
+  floatTargetMustBeAgent: 'ledger.floatTargetMustBeAgent',
+  agentInactive: 'ledger.agentInactive',
+  topUpTargetInactive: 'ledger.topUpTargetInactive',
+  refundExceedsCapture: 'ledger.refundExceedsCapture',
   positiveAmount: 'ledger.positiveAmount',
   debitCreditMatch: 'ledger.debitCreditMatch',
   oneDebitOneCredit: 'ledger.oneDebitOneCredit',
@@ -213,6 +230,7 @@ export const ReceiptCodes = {
 } as const;
 
 export const AgentsCodes = {
+  floatNotEmpty: 'agents.floatNotEmpty',
   duplicateAgent: 'agents.duplicateAgent',
   duplicatePortalUser: 'agents.duplicatePortalUser',
   searchTooShort: 'agents.searchTooShort',

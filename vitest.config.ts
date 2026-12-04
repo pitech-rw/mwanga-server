@@ -8,5 +8,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // Integration specs share one database and assert on global ledger accounts (swap_fees, promo_expense).
+    fileParallelism: false,
   },
 });

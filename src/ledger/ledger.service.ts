@@ -1,15 +1,18 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { apiBadRequest } from '../errors/api-error.js';
 import { LedgerCodes } from '../errors/codes.js';
-import { asNumeric, isUniqueViolation } from '../prisma/errors.js';
+import { isUniqueViolation } from '../prisma/errors.js';
 import type { LedgerTransaction, Wallet } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { signedDeltaForLine } from './ledger-balance.js';
-import type { LedgerLineInput, PostTransactionInput } from './ledger.types.js';
+import { centsToNumeric, fromCents, hasAtMostTwoDecimals, toCents } from './money.js';
+import type { LedgerLineInput, LedgerTransactionWithLines, PostTransactionInput } from './ledger.types.js';
 import {
   COMPANY_FLOAT_SOURCE_REVENUE_CODE,
   DEFAULT_REVENUE_ACCOUNT_CODE,
+  FORFEITED_BALANCES_ACCOUNT_CODE,
+  PROMO_EXPENSE_ACCOUNT_CODE,
+  TAX_PAYABLE_ACCOUNT_CODE,
 } from './ledger.types.js';
 
 export type LedgerTx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
@@ -34,20 +37,29 @@ export class LedgerService {
     return 'revenue';
   }
 
-  private validateLines(lines: readonly [LedgerLineInput, LedgerLineInput]) {
-    if (lines.length !== 2) {
-      apiBadRequest(LedgerCodes.exactlyTwoLines);
+  private validateLines(lines: readonly LedgerLineInput[]) {
+    if (lines.length < 2) {
+      apiBadRequest(LedgerCodes.minTwoLines);
     }
 
-    const [a, b] = lines;
+    let debitCents = 0;
+    let creditCents = 0;
     for (const line of lines) {
       if (!(line.amount > 0)) {
         apiBadRequest(LedgerCodes.positiveAmount);
       }
+      if (!hasAtMostTwoDecimals(line.amount)) {
+        apiBadRequest(LedgerCodes.amountPrecision);
+      }
       this.lineAccountKind(line);
+      if (line.direction === 'debit') {
+        debitCents += toCents(line.amount);
+      } else {
+        creditCents += toCents(line.amount);
+      }
     }
 
-    if (a.amount !== b.amount) {
+    if (debitCents !== creditCents) {
       apiBadRequest(LedgerCodes.debitCreditMatch);
     }
 
@@ -57,65 +69,70 @@ export class LedgerService {
     }
   }
 
-  private async applyLineBalanceUpdate(tx: LedgerTx, line: LedgerLineInput): Promise<void> {
-    const kind = this.lineAccountKind(line);
-    const delta = signedDeltaForLine(kind, line.direction, line.amount);
-
-    if (line.companyAccountId != null) {
-      const account = await tx.orm.public.CompanyAccount.first({ id: line.companyAccountId });
-      if (!account) {
-        throw new NotFoundException(`Company account ${line.companyAccountId} not found`);
-      }
-      const next = Number(account.balance) + delta;
-      if (next < 0) {
-        apiBadRequest(LedgerCodes.insufficientCompanyBalance);
-      }
-      await tx.orm.public.CompanyAccount.where({ id: account.id }).update({
-        balance: asNumeric(next),
-      });
-      return;
+  /**
+   * Applies signed deltas to cached balances. Each touched account row is locked
+   * (`FOR NO KEY UPDATE`) in a deterministic order before reading, so concurrent
+   * postings serialize instead of overwriting each other (lost update).
+   */
+  private async applyBalanceUpdates(tx: LedgerTx, lines: readonly LedgerLineInput[]): Promise<void> {
+    const deltas = new Map<string, { kind: 'company' | 'wallet' | 'revenue'; id: number; cents: number }>();
+    for (const line of lines) {
+      const kind = this.lineAccountKind(line);
+      const id = (line.companyAccountId ?? line.walletId ?? line.revenueAccountId)!;
+      const key = `${kind}:${id}`;
+      const entry = deltas.get(key) ?? { kind, id, cents: 0 };
+      entry.cents += toCents(signedDeltaForLine(kind, line.direction, line.amount));
+      deltas.set(key, entry);
     }
 
-    if (line.walletId != null) {
-      const wallet = await tx.orm.public.Wallet.first({ id: line.walletId });
-      if (!wallet) {
-        throw new NotFoundException(`Wallet ${line.walletId} not found`);
-      }
-      const next = Number(wallet.balance) + delta;
-      if (next < 0) {
-        apiBadRequest(LedgerCodes.insufficientWalletBalance);
-      }
-      await tx.orm.public.Wallet.where({ id: wallet.id }).update({
-        balance: asNumeric(next),
-      });
-      return;
-    }
+    const ordered = [...deltas.values()].sort((a, b) =>
+      a.kind === b.kind ? a.id - b.id : a.kind.localeCompare(b.kind),
+    );
 
-    if (line.revenueAccountId != null) {
-      const revenue = await tx.orm.public.RevenueAccount.first({ id: line.revenueAccountId });
-      if (!revenue) {
-        throw new NotFoundException(`Revenue account ${line.revenueAccountId} not found`);
+    for (const { kind, id, cents } of ordered) {
+      if (kind === 'company') {
+        const account = await tx.orm.public.CompanyAccount.where({ id }).forNoKeyUpdate().first();
+        if (!account) {
+          throw new NotFoundException(`Company account ${id} not found`);
+        }
+        const next = toCents(account.balance) + cents;
+        if (next < 0) {
+          apiBadRequest(LedgerCodes.insufficientCompanyBalance);
+        }
+        await tx.orm.public.CompanyAccount.where({ id }).update({ balance: centsToNumeric(next) });
+      } else if (kind === 'wallet') {
+        const wallet = await tx.orm.public.Wallet.where({ id }).forNoKeyUpdate().first();
+        if (!wallet) {
+          throw new NotFoundException(`Wallet ${id} not found`);
+        }
+        const next = toCents(wallet.balance) + cents;
+        if (next < 0) {
+          apiBadRequest(LedgerCodes.insufficientWalletBalance);
+        }
+        await tx.orm.public.Wallet.where({ id }).update({ balance: centsToNumeric(next) });
+      } else {
+        const revenue = await tx.orm.public.RevenueAccount.where({ id }).forNoKeyUpdate().first();
+        if (!revenue) {
+          throw new NotFoundException(`Revenue account ${id} not found`);
+        }
+        const next = toCents(revenue.balance) + cents;
+        await tx.orm.public.RevenueAccount.where({ id }).update({ balance: centsToNumeric(next) });
       }
-      const next = Number(revenue.balance) + delta;
-      await tx.orm.public.RevenueAccount.where({ id: revenue.id }).update({
-        balance: asNumeric(next),
-      });
     }
   }
 
-  async postTransaction(tx: LedgerTx, input: PostTransactionInput): Promise<LedgerTransaction> {
+  async postTransaction(tx: LedgerTx, input: PostTransactionInput): Promise<LedgerTransactionWithLines> {
     this.validateLines(input.lines);
 
-    const [lineA, lineB] = input.lines;
+    const debits = input.lines.filter((line) => line.direction === 'debit');
+    const credits = input.lines.filter((line) => line.direction === 'credit');
 
     if (input.kind === 'float_topup') {
-      const hasCompanyDebit = input.lines.some(
-        (line) => line.direction === 'debit' && line.companyAccountId != null,
-      );
-      const hasWalletCredit = input.lines.some(
-        (line) => line.direction === 'credit' && line.walletId != null,
-      );
-      if (!hasCompanyDebit || !hasWalletCredit) {
+      const ok =
+        input.lines.length === 2 &&
+        debits.some((line) => line.companyAccountId != null) &&
+        credits.some((line) => line.walletId != null);
+      if (!ok) {
         apiBadRequest(LedgerCodes.floatTopUpAccounts);
       }
       if (!input.externalReference?.trim()) {
@@ -124,16 +141,15 @@ export class LedgerService {
     }
 
     if (input.kind === 'agent_topup') {
-      const debitWallet = input.lines.find(
-        (line) => line.direction === 'debit' && line.walletId != null,
-      );
-      const creditWallet = input.lines.find(
-        (line) => line.direction === 'credit' && line.walletId != null,
-      );
+      // Agent float debit (+ optional company promo-expense debit) -> exactly one target wallet credit.
+      const walletDebits = debits.filter((line) => line.walletId != null);
+      const otherDebits = debits.filter((line) => line.walletId == null);
+      const target = credits.length === 1 ? credits[0] : undefined;
       if (
-        debitWallet?.walletId == null ||
-        creditWallet?.walletId == null ||
-        debitWallet.walletId === creditWallet.walletId
+        walletDebits.length !== 1 ||
+        otherDebits.some((line) => line.revenueAccountId == null) ||
+        target?.walletId == null ||
+        walletDebits[0]!.walletId === target.walletId
       ) {
         apiBadRequest(LedgerCodes.agentTopUpWalletPair);
       }
@@ -143,13 +159,22 @@ export class LedgerService {
     }
 
     if (input.kind === 'swap_fee') {
-      const hasWalletDebit = input.lines.some(
-        (line) => line.direction === 'debit' && line.walletId != null,
-      );
-      const hasRevenueCredit = input.lines.some(
-        (line) => line.direction === 'credit' && line.revenueAccountId != null,
-      );
-      if (!hasWalletDebit || !hasRevenueCredit) {
+      const ok =
+        debits.length === 1 &&
+        debits[0]!.walletId != null &&
+        credits.length >= 1 &&
+        credits.every((line) => line.revenueAccountId != null);
+      if (!ok) {
+        apiBadRequest(LedgerCodes.swapFeeAccounts);
+      }
+    }
+
+    if (input.kind === 'swap_refund') {
+      const ok =
+        credits.length === 1 &&
+        credits[0]!.walletId != null &&
+        debits.every((line) => line.revenueAccountId != null);
+      if (!ok) {
         apiBadRequest(LedgerCodes.swapFeeAccounts);
       }
     }
@@ -172,26 +197,18 @@ export class LedgerService {
       throw error;
     }
 
-    await tx.orm.public.LedgerLine.create({
-      transactionId: created.id,
-      direction: lineA.direction,
-      amount: asNumeric(lineA.amount),
-      companyAccountId: lineA.companyAccountId,
-      walletId: lineA.walletId,
-      revenueAccountId: lineA.revenueAccountId,
-    });
+    for (const line of input.lines) {
+      await tx.orm.public.LedgerLine.create({
+        transactionId: created.id,
+        direction: line.direction,
+        amount: centsToNumeric(toCents(line.amount)),
+        companyAccountId: line.companyAccountId,
+        walletId: line.walletId,
+        revenueAccountId: line.revenueAccountId,
+      });
+    }
 
-    await tx.orm.public.LedgerLine.create({
-      transactionId: created.id,
-      direction: lineB.direction,
-      amount: asNumeric(lineB.amount),
-      companyAccountId: lineB.companyAccountId,
-      walletId: lineB.walletId,
-      revenueAccountId: lineB.revenueAccountId,
-    });
-
-    await this.applyLineBalanceUpdate(tx, lineA);
-    await this.applyLineBalanceUpdate(tx, lineB);
+    await this.applyBalanceUpdates(tx, input.lines);
 
     const loaded = await tx.orm.public.LedgerTransaction.include('lines').first({ id: created.id });
     if (!loaded) {
@@ -201,6 +218,28 @@ export class LedgerService {
     return loaded;
   }
 
+  /** Loads a system account (`RevenueAccount` row) by code; created at boot by `SystemLedgerAccountsSeed`. */
+  async resolveSystemAccount(tx: LedgerTx, code: string) {
+    const account = await tx.orm.public.RevenueAccount.where({ code }).first();
+    if (!account) {
+      apiBadRequest(LedgerCodes.accountCodeMissing, { params: { code } });
+    }
+    return account;
+  }
+
+  async resolveDefaultRevenueAccount(tx: LedgerTx) {
+    return this.resolveSystemAccount(tx, DEFAULT_REVENUE_ACCOUNT_CODE);
+  }
+
+  private async walletBalance(tx: LedgerTx, walletId: number): Promise<number> {
+    const wallet = await tx.orm.public.Wallet.first({ id: walletId });
+    if (!wallet) {
+      throw new NotFoundException(`Wallet ${walletId} not found`);
+    }
+    return Number(wallet.balance);
+  }
+
+  /** Company bank account -> agent float wallet (agent bought float with a verified bank transfer). */
   async creditFloatInTx(
     tx: LedgerTx,
     params: {
@@ -211,10 +250,13 @@ export class LedgerService {
       actorUserId?: number;
       description?: string;
     },
-  ): Promise<LedgerTransaction> {
+  ): Promise<LedgerTransactionWithLines> {
     const wallet = await tx.orm.public.Wallet.first({ id: params.walletId });
     if (!wallet) {
       throw new NotFoundException(`Wallet ${params.walletId} not found`);
+    }
+    if (wallet.agentId == null) {
+      apiBadRequest(LedgerCodes.floatTargetMustBeAgent);
     }
 
     const company = await tx.orm.public.CompanyAccount.first({ id: params.companyAccountId });
@@ -226,7 +268,9 @@ export class LedgerService {
       apiBadRequest(LedgerCodes.currencyMismatchWalletCompany);
     }
 
-    this.assertCompanyAccountSolvent(company, params.amount);
+    if (!(params.amount > 0)) {
+      apiBadRequest(LedgerCodes.topUpPositive);
+    }
 
     return this.postTransaction(tx, {
       kind: 'float_topup',
@@ -235,45 +279,13 @@ export class LedgerService {
       externalReference: params.externalReference,
       description: params.description,
       lines: [
-        {
-          direction: 'debit',
-          amount: params.amount,
-          companyAccountId: company.id,
-        },
-        {
-          direction: 'credit',
-          amount: params.amount,
-          walletId: wallet.id,
-        },
+        { direction: 'debit', amount: params.amount, companyAccountId: company.id },
+        { direction: 'credit', amount: params.amount, walletId: wallet.id },
       ],
     });
   }
 
-  async resolveCompanyFloatSourceAccount(tx: LedgerTx) {
-    const code = COMPANY_FLOAT_SOURCE_REVENUE_CODE;
-    const existing = await tx.orm.public.RevenueAccount.where({ code }).first();
-    if (existing) {
-      return existing;
-    }
-
-    try {
-      return await tx.orm.public.RevenueAccount.create({
-        code,
-        name: 'Company Float Source',
-        currency: DEFAULT_CURRENCY,
-        balance: asNumeric(0),
-      });
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        const raced = await tx.orm.public.RevenueAccount.where({ code }).first();
-        if (raced) {
-          return raced;
-        }
-      }
-      throw error;
-    }
-  }
-
+  /** Verified inbound bank deposit -> company account, offset against the bank-deposit clearing account. */
   async creditCompanyFloatInTx(
     tx: LedgerTx,
     params: {
@@ -283,7 +295,7 @@ export class LedgerService {
       actorUserId?: number;
       description?: string;
     },
-  ): Promise<LedgerTransaction> {
+  ): Promise<LedgerTransactionWithLines> {
     if (!(params.amount > 0)) {
       apiBadRequest(LedgerCodes.topUpPositive);
     }
@@ -296,7 +308,7 @@ export class LedgerService {
       throw new NotFoundException(`Company account ${params.companyAccountId} not found`);
     }
 
-    const source = await this.resolveCompanyFloatSourceAccount(tx);
+    const source = await this.resolveSystemAccount(tx, COMPANY_FLOAT_SOURCE_REVENUE_CODE);
     if (company.currency !== source.currency) {
       apiBadRequest(LedgerCodes.currencyMismatchCompanyRevenue);
     }
@@ -307,34 +319,37 @@ export class LedgerService {
       externalReference: params.externalReference,
       description: params.description,
       lines: [
-        {
-          direction: 'debit',
-          amount: params.amount,
-          revenueAccountId: source.id,
-        },
-        {
-          direction: 'credit',
-          amount: params.amount,
-          companyAccountId: company.id,
-        },
+        { direction: 'debit', amount: params.amount, revenueAccountId: source.id },
+        { direction: 'credit', amount: params.amount, companyAccountId: company.id },
       ],
     });
   }
 
+  /**
+   * Agent float -> rider/owner wallet. The target is credited `amount`; the agent float is debited
+   * `amount - promoDiscount` (the cash the agent collected) and the company promo-expense account
+   * absorbs `promoDiscount`.
+   */
   async transferAgentFloatInTx(
     tx: LedgerTx,
     params: {
       agentWalletId: number;
       targetWalletId: number;
       amount: number;
+      promoDiscount?: number;
       externalReference: string;
       idempotencyKey?: string;
       actorUserId: number;
       description?: string;
     },
-  ): Promise<LedgerTransaction> {
+  ): Promise<LedgerTransactionWithLines> {
     if (!(params.amount > 0)) {
       apiBadRequest(LedgerCodes.topUpPositive);
+    }
+    const discountCents = toCents(params.promoDiscount ?? 0);
+    const amountCents = toCents(params.amount);
+    if (discountCents < 0 || discountCents >= amountCents) {
+      apiBadRequest(LedgerCodes.agentTopUpInvalid);
     }
 
     const source = await tx.orm.public.Wallet.first({ id: params.agentWalletId });
@@ -349,6 +364,9 @@ export class LedgerService {
     if (!agent || agent.userId !== params.actorUserId) {
       apiBadRequest(LedgerCodes.agentFloatWrongUser);
     }
+    if (agent.status !== 'active') {
+      apiBadRequest(LedgerCodes.agentInactive);
+    }
 
     const target = await tx.orm.public.Wallet.first({ id: params.targetWalletId });
     if (!target) {
@@ -360,12 +378,22 @@ export class LedgerService {
     if (!targetIsRider && !targetIsOwner) {
       apiBadRequest(LedgerCodes.topUpTargetRiderOrOwner);
     }
+    await this.assertTopUpTargetActive(tx, target);
 
     if (source.currency !== target.currency) {
       apiBadRequest(LedgerCodes.agentTargetCurrencyMismatch);
     }
 
-    this.assertWalletSolvent(source, params.amount);
+    const cashCents = amountCents - discountCents;
+    this.assertWalletSolvent(source, fromCents(cashCents));
+    const lines: LedgerLineInput[] = [
+      { direction: 'debit', amount: fromCents(cashCents), walletId: source.id },
+      { direction: 'credit', amount: fromCents(amountCents), walletId: target.id },
+    ];
+    if (discountCents > 0) {
+      const promo = await this.resolveSystemAccount(tx, PROMO_EXPENSE_ACCOUNT_CODE);
+      lines.push({ direction: 'debit', amount: fromCents(discountCents), revenueAccountId: promo.id });
+    }
 
     return this.postTransaction(tx, {
       kind: 'agent_topup',
@@ -374,42 +402,61 @@ export class LedgerService {
       externalReference: params.externalReference,
       idempotencyKey: params.idempotencyKey,
       description: params.description,
-      lines: [
-        {
-          direction: 'debit',
-          amount: params.amount,
-          walletId: source.id,
-        },
-        {
-          direction: 'credit',
-          amount: params.amount,
-          walletId: target.id,
-        },
-      ],
+      lines,
     });
   }
 
-  async resolveDefaultRevenueAccount(tx: LedgerTx) {
-    const revenue = await tx.orm.public.RevenueAccount.where({
-      code: DEFAULT_REVENUE_ACCOUNT_CODE,
-    }).first();
-
-    if (!revenue) {
-      apiBadRequest(LedgerCodes.revenueAccountMissing, { params: { code: DEFAULT_REVENUE_ACCOUNT_CODE } });
+  private async assertTopUpTargetActive(
+    tx: LedgerTx,
+    target: { userId: number | null; ownerId: number | null },
+  ): Promise<void> {
+    if (target.userId != null) {
+      const user = await tx.orm.public.User.first({ id: target.userId });
+      if (!user || !user.isActive || user.erasedAt != null) {
+        apiBadRequest(LedgerCodes.topUpTargetInactive);
+      }
+      return;
     }
-
-    return revenue;
+    if (target.ownerId != null) {
+      const owner = await tx.orm.public.Owner.first({ id: target.ownerId });
+      if (!owner || owner.status !== 'active') {
+        apiBadRequest(LedgerCodes.topUpTargetInactive);
+      }
+    }
   }
 
+  /** VAT included in a gross amount, in cents (`gross × rate / (1 + rate)`). */
+  static inclusiveVatCents(grossCents: number, rateBps: number): number {
+    if (!(rateBps > 0)) {
+      return 0;
+    }
+    return Math.round((grossCents * rateBps) / (10_000 + rateBps));
+  }
+
+  static swapFeeVatRateBps(): number {
+    const raw = Number(process.env['SWAP_FEE_VAT_RATE_BPS'] ?? '0');
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  }
+
+  static swapFeeIdempotencyKey(swapTransactionId: number): string {
+    return `swap-fee:${swapTransactionId}`;
+  }
+
+  /**
+   * Debits the payer wallet for a swap fee. Gross fee is split into `swap_fees` revenue and
+   * `tax_payable` (inclusive VAT). Idempotency key `swap-fee:<swapId>` makes a second capture
+   * for the same swap fail at the database (unique), even if callers race.
+   */
   async captureSwapFeeInTx(
     tx: LedgerTx,
     params: {
       walletId: number;
       amount: number;
       swapTransactionId: number;
+      actorUserId?: number;
       description?: string;
     },
-  ): Promise<{ ledgerTransaction: LedgerTransaction; walletBalanceAfter: number }> {
+  ): Promise<{ ledgerTransaction: LedgerTransactionWithLines; walletBalanceAfter: number }> {
     if (!(params.amount > 0)) {
       apiBadRequest(LedgerCodes.swapFeePositive);
     }
@@ -419,6 +466,7 @@ export class LedgerService {
       throw new NotFoundException(`Wallet ${params.walletId} not found`);
     }
 
+    // Early, friendly failure; the authoritative check is the locked balance update in postTransaction.
     this.assertWalletSolvent(wallet, params.amount);
 
     const revenue = await this.resolveDefaultRevenueAccount(tx);
@@ -426,98 +474,138 @@ export class LedgerService {
       apiBadRequest(LedgerCodes.currencyMismatchWalletRevenue);
     }
 
+    const grossCents = toCents(params.amount);
+    const vatCents = LedgerService.inclusiveVatCents(grossCents, LedgerService.swapFeeVatRateBps());
+    const lines: LedgerLineInput[] = [
+      { direction: 'debit', amount: fromCents(grossCents), walletId: wallet.id },
+      { direction: 'credit', amount: fromCents(grossCents - vatCents), revenueAccountId: revenue.id },
+    ];
+    if (vatCents > 0) {
+      const tax = await this.resolveSystemAccount(tx, TAX_PAYABLE_ACCOUNT_CODE);
+      lines.push({ direction: 'credit', amount: fromCents(vatCents), revenueAccountId: tax.id });
+    }
+
     const ledgerTransaction = await this.postTransaction(tx, {
       kind: 'swap_fee',
       walletId: wallet.id,
       swapTransactionId: params.swapTransactionId,
+      idempotencyKey: LedgerService.swapFeeIdempotencyKey(params.swapTransactionId),
+      actorUserId: params.actorUserId,
       description: params.description ?? `Swap fee for transaction ${params.swapTransactionId}`,
-      lines: [
-        {
-          direction: 'debit',
-          amount: params.amount,
-          walletId: wallet.id,
-        },
-        {
-          direction: 'credit',
-          amount: params.amount,
-          revenueAccountId: revenue.id,
-        },
-      ],
+      lines,
     });
-
-    const updatedWallet = await tx.orm.public.Wallet.first({ id: wallet.id });
-    if (!updatedWallet) {
-      throw new NotFoundException(`Wallet ${wallet.id} not found after fee capture`);
-    }
 
     return {
       ledgerTransaction,
-      walletBalanceAfter: Number(updatedWallet.balance),
+      walletBalanceAfter: await this.walletBalance(tx, wallet.id),
     };
   }
 
+  /** Fully reverses the captured swap fee: each original credit line is debited back to the wallet. */
+  async refundSwapFeeInTx(
+    tx: LedgerTx,
+    params: { swapTransactionId: number; actorUserId: number; reason?: string },
+  ): Promise<{ ledgerTransaction: LedgerTransactionWithLines; walletBalanceAfter: number }> {
+    const capture = await tx.orm.public.LedgerTransaction.include('lines').first({
+      idempotencyKey: LedgerService.swapFeeIdempotencyKey(params.swapTransactionId),
+    });
+    if (!capture || capture.walletId == null) {
+      apiBadRequest(LedgerCodes.refundExceedsCapture);
+    }
+
+    const lines: LedgerLineInput[] = capture.lines.map((line) =>
+      line.walletId != null
+        ? { direction: 'credit', amount: Number(line.amount), walletId: line.walletId }
+        : { direction: 'debit', amount: Number(line.amount), revenueAccountId: line.revenueAccountId! },
+    );
+
+    const ledgerTransaction = await this.postTransaction(tx, {
+      kind: 'swap_refund',
+      walletId: capture.walletId,
+      swapTransactionId: params.swapTransactionId,
+      idempotencyKey: `swap-refund:${params.swapTransactionId}`,
+      externalReference: `refund-of-${capture.id}`,
+      actorUserId: params.actorUserId,
+      description: params.reason ?? `Refund of swap fee for transaction ${params.swapTransactionId}`,
+      lines,
+    });
+
+    return {
+      ledgerTransaction,
+      walletBalanceAfter: await this.walletBalance(tx, capture.walletId),
+    };
+  }
+
+  /** Moves a wallet's remaining balance to `forfeited_balances` (account erasure with acknowledged forfeiture). */
+  async forfeitWalletBalanceInTx(
+    tx: LedgerTx,
+    params: { walletId: number; actorUserId?: number; reason: string },
+  ): Promise<LedgerTransactionWithLines | null> {
+    const wallet = await tx.orm.public.Wallet.where({ id: params.walletId }).forNoKeyUpdate().first();
+    if (!wallet) {
+      throw new NotFoundException(`Wallet ${params.walletId} not found`);
+    }
+    const cents = toCents(wallet.balance);
+    if (cents <= 0) {
+      return null;
+    }
+    const forfeited = await this.resolveSystemAccount(tx, FORFEITED_BALANCES_ACCOUNT_CODE);
+    return this.postTransaction(tx, {
+      kind: 'forfeiture',
+      walletId: wallet.id,
+      actorUserId: params.actorUserId,
+      externalReference: `forfeit-wallet-${wallet.id}-${Date.now()}`,
+      description: params.reason,
+      lines: [
+        { direction: 'debit', amount: fromCents(cents), walletId: wallet.id },
+        { direction: 'credit', amount: fromCents(cents), revenueAccountId: forfeited.id },
+      ],
+    });
+  }
+
   assertWalletSolvent(wallet: Wallet, debitAmount: number): void {
-    const balance = Number(wallet.balance);
-    if (balance < debitAmount) {
+    if (toCents(wallet.balance) < toCents(debitAmount)) {
       apiBadRequest(LedgerCodes.insufficientWalletBalance);
     }
   }
 
-  /** Float top-up debits the company account by `debitAmount`. */
-  assertCompanyAccountSolvent(
-    company: { balance: string | number },
-    debitAmount: number,
-  ): void {
-    if (!(debitAmount > 0)) {
-      apiBadRequest(LedgerCodes.topUpPositive);
-    }
-    const balance = Number(company.balance);
-    if (balance < debitAmount) {
-      apiBadRequest(LedgerCodes.insufficientCompanyBalance);
-    }
-  }
-
   async listTransactionsForWallet(walletId: number, limit = 50) {
-    const [byHeader, lines] = await Promise.all([
-      this.prisma.db.orm.public.LedgerTransaction.include('lines').where({ walletId }).all(),
-      this.prisma.db.orm.public.LedgerLine.where({ walletId }).all(),
-    ]);
-    const seen = new Set(byHeader.map((row) => row.id));
-    const missingIds = [...new Set(lines.map((line) => line.transactionId))].filter((id) => !seen.has(id));
-    const extras = (
-      await Promise.all(
-        missingIds.map((id) => this.prisma.db.orm.public.LedgerTransaction.include('lines').first({ id })),
-      )
-    ).filter((row) => row != null);
-
-    return [...byHeader, ...extras]
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      .slice(0, limit);
+    const lines = await this.prisma.db.orm.public.LedgerLine.where({ walletId })
+      .orderBy((line) => line.id.desc())
+      .limit(limit * 3)
+      .all();
+    const ids = [...new Set(lines.map((line) => line.transactionId))].slice(0, limit);
+    return this.loadTransactions(ids);
   }
 
   async listTransactionsForCompanyAccount(companyAccountId: number, limit = 50) {
-    const lines = await this.prisma.db.orm.public.LedgerLine.where({ companyAccountId }).all();
-    const ids = [...new Set(lines.map((line) => line.transactionId))];
-    const transactions = (
+    const lines = await this.prisma.db.orm.public.LedgerLine.where({ companyAccountId })
+      .orderBy((line) => line.id.desc())
+      .limit(limit * 3)
+      .all();
+    const ids = [...new Set(lines.map((line) => line.transactionId))].slice(0, limit);
+    return this.loadTransactions(ids);
+  }
+
+  private async loadTransactions(ids: number[]) {
+    const rows = (
       await Promise.all(
         ids.map((id) => this.prisma.db.orm.public.LedgerTransaction.include('lines').first({ id })),
       )
     ).filter((row) => row != null);
-
-    return transactions
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      .slice(0, limit);
+    return rows.sort((a, b) => b.id - a.id);
   }
 
   async listTransactionsForActor(
     actorUserId: number,
-    options?: { kind?: 'float_topup' | 'agent_topup' | 'swap_fee' | 'adjustment' },
+    options?: { kind?: LedgerTransaction['kind'] },
     limit = 100,
   ) {
     const query = { actorUserId, ...(options?.kind ? { kind: options.kind } : {}) };
-    const rows = await this.prisma.db.orm.public.LedgerTransaction.include('lines').where(query).all();
-    return rows
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      .slice(0, limit);
+    return this.prisma.db.orm.public.LedgerTransaction.include('lines')
+      .where(query)
+      .orderBy((row) => row.id.desc())
+      .limit(limit)
+      .all();
   }
 }

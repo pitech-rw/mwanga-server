@@ -17,7 +17,7 @@ export class CardsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private cardQuery() {
-    return this.prisma.db.orm.public.NfcCard.include('user');
+    return this.prisma.db.orm.public.NfcCard.include('user', (user) => user.include('riderWallet'));
   }
 
   private mapCards(rows: Awaited<ReturnType<ReturnType<typeof this.cardQuery>['all']>>): CardReadView[] {

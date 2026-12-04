@@ -67,7 +67,7 @@ export class WalletsController {
 
   @Post(':id/float-credit')
   @RequirePermissions(PERMISSIONS.wallets.credit)
-  @ApiOperation({ summary: 'Credit wallet float from a verified bank transfer' })
+  @ApiOperation({ summary: 'Credit wallet float from a verified company payment' })
   @ApiParam({ name: 'id', type: Number })
   @ApiCreatedResponse({ description: 'Ledger transaction (double-entry)' })
   floatCredit(

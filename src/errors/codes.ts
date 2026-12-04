@@ -86,6 +86,11 @@ export const StationsCodes = {
   invalidUpdate: 'stations.invalidUpdate',
 } as const;
 
+export const WarehousesCodes = {
+  uniqueCodeFailed: 'warehouses.uniqueCodeFailed',
+  hasStock: 'warehouses.hasStock',
+} as const;
+
 export const SwapsCodes = {
   incomingSerialRequired: 'swaps.incomingSerialRequired',
   incomingSerialMismatch: 'swaps.incomingSerialMismatch',
@@ -155,6 +160,8 @@ export const ViolationsCodes = {
 
 export const InventoryCodes = {
   warehouseBikeNoBattery: 'inventory.warehouseBikeNoBattery',
+  warehouseNotFound: 'inventory.warehouseNotFound',
+  warehouseInactive: 'inventory.warehouseInactive',
   duplicateBike: 'inventory.duplicateBike',
   duplicateBattery: 'inventory.duplicateBattery',
   notBike: 'inventory.notBike',
@@ -197,6 +204,7 @@ export const LedgerCodes = {
   insufficientWalletBalance: 'ledger.insufficientWalletBalance',
   floatTopUpAccounts: 'ledger.floatTopUpAccounts',
   floatTopUpReferenceRequired: 'ledger.floatTopUpReferenceRequired',
+  floatTopUpPhoneRequired: 'ledger.floatTopUpPhoneRequired',
   companyFloatCreditReferenceRequired: 'ledger.companyFloatCreditReferenceRequired',
   companyFloatSourceAccountMissing: 'ledger.companyFloatSourceAccountMissing',
   currencyMismatchCompanyRevenue: 'ledger.currencyMismatchCompanyRevenue',

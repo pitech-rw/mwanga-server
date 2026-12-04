@@ -19,6 +19,7 @@ import {
 import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import { CreateBikeDto } from './create-bike.dto.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+import { BIKE_STATUS_DEFAULT } from './bike-status.js';
 import { UpdateBikeDto } from './update-bike.dto.js';
 
 type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
@@ -162,7 +163,7 @@ export class BikesService {
             serialNumber: data.serialNumber,
             model: data.model,
             image: data.image,
-            status: data.status ?? 'active',
+            status: data.status ?? BIKE_STATUS_DEFAULT,
             ownerId: data.ownerId ?? null,
             userId: data.userId,
             currentBatteryId: data.currentBatteryId,

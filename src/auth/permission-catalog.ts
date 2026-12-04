@@ -59,6 +59,11 @@ export const PERMISSIONS = {
     write: 'stations:write',
     delete: 'stations:delete',
   },
+  warehouses: {
+    read: 'warehouses:read',
+    write: 'warehouses:write',
+    delete: 'warehouses:delete',
+  },
   wallets: {
     read: 'wallets:read',
     write: 'wallets:write',
@@ -109,6 +114,7 @@ export type PermissionName =
   | (typeof PERMISSIONS.cards)[keyof typeof PERMISSIONS.cards]
   | (typeof PERMISSIONS.batteries)[keyof typeof PERMISSIONS.batteries]
   | (typeof PERMISSIONS.stations)[keyof typeof PERMISSIONS.stations]
+  | (typeof PERMISSIONS.warehouses)[keyof typeof PERMISSIONS.warehouses]
   | (typeof PERMISSIONS.wallets)[keyof typeof PERMISSIONS.wallets]
   | (typeof PERMISSIONS.companyAccounts)[keyof typeof PERMISSIONS.companyAccounts]
   | (typeof PERMISSIONS.reconciliation)[keyof typeof PERMISSIONS.reconciliation]
@@ -127,6 +133,7 @@ const readPermissions = [
   PERMISSIONS.cards.read,
   PERMISSIONS.batteries.read,
   PERMISSIONS.stations.read,
+  PERMISSIONS.warehouses.read,
   PERMISSIONS.wallets.read,
   PERMISSIONS.companyAccounts.read,
   PERMISSIONS.swaps.read,
@@ -143,6 +150,7 @@ const crmWritePermissions = [
   PERMISSIONS.cards.write,
   PERMISSIONS.batteries.write,
   PERMISSIONS.stations.write,
+  PERMISSIONS.warehouses.write,
   PERMISSIONS.wallets.write,
   PERMISSIONS.violations.write,
   PERMISSIONS.inventory.write,
@@ -177,6 +185,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     PERMISSIONS.cards.delete,
     PERMISSIONS.batteries.delete,
     PERMISSIONS.stations.delete,
+    PERMISSIONS.warehouses.delete,
     PERMISSIONS.wallets.delete,
     PERMISSIONS.swaps.write,
     PERMISSIONS.swaps.delete,

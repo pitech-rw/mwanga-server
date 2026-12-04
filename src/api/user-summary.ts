@@ -9,6 +9,9 @@ export type UserSummary = {
   email: string | null;
   phone: string | null;
   stationId: number | null;
+  nationalId: string | null;
+  lastLoginAt: string | null;
+  image: string | null;
 };
 
 type UserRow = {
@@ -20,6 +23,9 @@ type UserRow = {
   email: string | null;
   phone: string | null;
   stationId?: number | null;
+  nationalId?: string | null;
+  lastLoginAt?: Date | string | null;
+  image?: string | null;
   passwordHash?: string | null;
   erasedAt?: Date | null;
 };
@@ -29,6 +35,13 @@ export function toUserSummary(user: UserRow | null | undefined): UserSummary | n
     return null;
   }
   const safe = presentSafeUser(user);
+  const lastLoginAt =
+    safe.lastLoginAt instanceof Date
+      ? safe.lastLoginAt.toISOString()
+      : typeof safe.lastLoginAt === "string"
+        ? safe.lastLoginAt
+        : null;
+
   return {
     id: safe.id,
     username: safe.username,
@@ -38,5 +51,8 @@ export function toUserSummary(user: UserRow | null | undefined): UserSummary | n
     email: safe.email,
     phone: safe.phone,
     stationId: safe.stationId ?? null,
+    nationalId: typeof safe.nationalId === "string" ? safe.nationalId : null,
+    lastLoginAt,
+    image: typeof safe.image === "string" ? safe.image : null,
   };
 }

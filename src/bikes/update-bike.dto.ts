@@ -1,4 +1,5 @@
-import { IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { BIKE_STATUS_VALUES } from './bike-status.js';
 
 export class UpdateBikeDto {
   @IsOptional()
@@ -30,9 +31,8 @@ export class UpdateBikeDto {
   image?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(30)
-  status?: string;
+  @IsIn(BIKE_STATUS_VALUES)
+  status?: (typeof BIKE_STATUS_VALUES)[number];
 
   @IsOptional()
   @IsInt()

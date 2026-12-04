@@ -1,4 +1,7 @@
-import { IsInt, IsNumber, IsOptional, IsString, Min, MinLength, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, Min, MinLength, MaxLength, ValidateIf } from 'class-validator';
+
+export const FLOAT_FUNDING_METHODS = ['bank_transfer', 'mobile_money', 'cash'] as const;
+export type FloatFundingMethodName = (typeof FLOAT_FUNDING_METHODS)[number];
 
 export class FloatCreditDto {
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -9,10 +12,20 @@ export class FloatCreditDto {
   @Min(1)
   companyAccountId: number;
 
+  @IsIn(FLOAT_FUNDING_METHODS)
+  fundingMethod: FloatFundingMethodName;
+
+  @ValidateIf((dto: FloatCreditDto) => dto.fundingMethod !== 'cash')
   @IsString()
   @MinLength(2)
   @MaxLength(120)
-  externalReference: string;
+  externalReference?: string;
+
+  @ValidateIf((dto: FloatCreditDto) => dto.fundingMethod === 'mobile_money')
+  @IsString()
+  @MinLength(6)
+  @MaxLength(32)
+  payerPhone?: string;
 
   @IsOptional()
   @IsString()

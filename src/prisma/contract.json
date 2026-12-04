@@ -103,6 +103,10 @@
     "Wallet": {
       "model": "Wallet",
       "namespace": "public"
+    },
+    "Warehouse": {
+      "model": "Warehouse",
+      "namespace": "public"
     }
   },
   "domain": {
@@ -112,10 +116,6 @@
           "BatteryStatus": {
             "codecId": "pg/text@1",
             "members": [
-              {
-                "name": "warehouse",
-                "value": "warehouse"
-              },
               {
                 "name": "offline",
                 "value": "offline"
@@ -135,6 +135,23 @@
               {
                 "name": "faulty",
                 "value": "faulty"
+              }
+            ]
+          },
+          "BikeStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "available",
+                "value": "available"
+              },
+              {
+                "name": "reserved",
+                "value": "reserved"
+              },
+              {
+                "name": "active",
+                "value": "active"
               }
             ]
           },
@@ -160,6 +177,23 @@
               {
                 "name": "completed",
                 "value": "completed"
+              }
+            ]
+          },
+          "FloatFundingMethod": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "bank_transfer",
+                "value": "bank_transfer"
+              },
+              {
+                "name": "mobile_money",
+                "value": "mobile_money"
+              },
+              {
+                "name": "cash",
+                "value": "cash"
               }
             ]
           },
@@ -436,6 +470,19 @@
               {
                 "name": "dismissed",
                 "value": "dismissed"
+              }
+            ]
+          },
+          "WarehouseStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "active",
+                "value": "active"
+              },
+              {
+                "name": "inactive",
+                "value": "inactive"
               }
             ]
           }
@@ -1544,6 +1591,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "BikeStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "updatedAt": {
@@ -2436,6 +2489,13 @@
                     "precision": 3
                   }
                 }
+              },
+              "warehouseId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -2485,6 +2545,22 @@
                   "model": "InventoryMovement",
                   "namespace": "public"
                 }
+              },
+              "warehouse": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "warehouseId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Warehouse",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -2512,6 +2588,9 @@
                 },
                 "updatedAt": {
                   "column": "updatedAt"
+                },
+                "warehouseId": {
+                  "column": "warehouseId"
                 }
               },
               "namespaceId": "public",
@@ -2584,6 +2663,13 @@
                   "namespaceId": "public",
                   "plane": "domain"
                 }
+              },
+              "warehouseId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -2618,6 +2704,22 @@
                   "model": "InventoryItem",
                   "namespace": "public"
                 }
+              },
+              "warehouse": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "warehouseId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Warehouse",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -2645,6 +2747,9 @@
                 },
                 "kind": {
                   "column": "kind"
+                },
+                "warehouseId": {
+                  "column": "warehouseId"
                 }
               },
               "namespaceId": "public",
@@ -2853,6 +2958,19 @@
                   "kind": "scalar"
                 }
               },
+              "fundingMethod": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "FloatFundingMethod",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -2878,6 +2996,13 @@
                   "entityName": "LedgerTransactionKind",
                   "namespaceId": "public",
                   "plane": "domain"
+                }
+              },
+              "payerPhone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 }
               },
               "swapTransactionId": {
@@ -2990,6 +3115,9 @@
                 "externalReference": {
                   "column": "externalReference"
                 },
+                "fundingMethod": {
+                  "column": "fundingMethod"
+                },
                 "id": {
                   "column": "id"
                 },
@@ -2998,6 +3126,9 @@
                 },
                 "kind": {
                   "column": "kind"
+                },
+                "payerPhone": {
+                  "column": "payerPhone"
                 },
                 "swapTransactionId": {
                   "column": "swapTransactionId"
@@ -5250,6 +5381,170 @@
               "namespaceId": "public",
               "table": "Wallet"
             }
+          },
+          "Warehouse": {
+            "fields": {
+              "address": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "code": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "latitude": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "longitude": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "notes": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "phone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "WarehouseStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              }
+            },
+            "relations": {
+              "items": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "warehouseId"
+                  ]
+                },
+                "to": {
+                  "model": "InventoryItem",
+                  "namespace": "public"
+                }
+              },
+              "movements": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "warehouseId"
+                  ]
+                },
+                "to": {
+                  "model": "InventoryMovement",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "address": {
+                  "column": "address"
+                },
+                "code": {
+                  "column": "code"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "latitude": {
+                  "column": "latitude"
+                },
+                "longitude": {
+                  "column": "longitude"
+                },
+                "name": {
+                  "column": "name"
+                },
+                "notes": {
+                  "column": "notes"
+                },
+                "phone": {
+                  "column": "phone"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "Warehouse"
+            }
           }
         }
       }
@@ -5786,8 +6081,8 @@
             "Battery": {
               "checks": [
                 {
-                  "expression": "\"status\" IN ('warehouse', 'offline', 'available', 'charging', 'in_use', 'faulty')",
-                  "name": "Battery_status_check_2185796a",
+                  "expression": "\"status\" IN ('offline', 'available', 'charging', 'in_use', 'faulty')",
+                  "name": "Battery_status_check_d1516b84",
                   "prefix": "Battery_status_check"
                 }
               ],
@@ -6097,6 +6392,13 @@
               ]
             },
             "Bike": {
+              "checks": [
+                {
+                  "expression": "\"status\" IN ('available', 'reserved', 'active')",
+                  "name": "Bike_status_check_ce8cefb2",
+                  "prefix": "Bike_status_check"
+                }
+              ],
               "columns": {
                 "chassisNumber": {
                   "codecId": "pg/text@1",
@@ -6159,9 +6461,15 @@
                   "dataType": "pg/text",
                   "default": {
                     "kind": "literal",
-                    "value": "active"
+                    "value": "available"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "BikeStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "updatedAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -7017,9 +7325,33 @@
                   "typeParams": {
                     "precision": 3
                   }
+                },
+                "warehouseId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
                 }
               },
               "foreignKeys": [
+                {
+                  "index": {
+                    "name": "InventoryItem_warehouseId_idx_8ff93e70"
+                  },
+                  "source": {
+                    "columns": [
+                      "warehouseId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "InventoryItem"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Warehouse"
+                  }
+                },
                 {
                   "index": {
                     "unique": [
@@ -7063,7 +7395,16 @@
                   }
                 }
               ],
-              "indexes": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "warehouseId"
+                  ],
+                  "name": "InventoryItem_warehouseId_idx_8ff93e70",
+                  "prefix": "InventoryItem_warehouseId_idx",
+                  "unique": false
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -7147,6 +7488,11 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
+                },
+                "warehouseId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -7168,6 +7514,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "InventoryItem"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "InventoryMovement_warehouseId_idx_8ff93e70"
+                  },
+                  "source": {
+                    "columns": [
+                      "warehouseId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "InventoryMovement"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Warehouse"
                   }
                 },
                 {
@@ -7205,6 +7570,14 @@
                   ],
                   "name": "InventoryMovement_inventoryItemId_idx_ddbb7ccf",
                   "prefix": "InventoryMovement_inventoryItemId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "warehouseId"
+                  ],
+                  "name": "InventoryMovement_warehouseId_idx_8ff93e70",
+                  "prefix": "InventoryMovement_warehouseId_idx",
                   "unique": false
                 }
               ],
@@ -7408,6 +7781,11 @@
             "LedgerTransaction": {
               "checks": [
                 {
+                  "expression": "\"fundingMethod\" IN ('bank_transfer', 'mobile_money', 'cash')",
+                  "name": "LedgerTransaction_fundingMethod_check_f51db584",
+                  "prefix": "LedgerTransaction_fundingMethod_check"
+                },
+                {
                   "expression": "\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'swap_refund', 'forfeiture', 'adjustment')",
                   "name": "LedgerTransaction_kind_check_be9ecc9c",
                   "prefix": "LedgerTransaction_kind_check"
@@ -7441,6 +7819,17 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "fundingMethod": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "FloatFundingMethod",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
                 "id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -7465,6 +7854,11 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
+                },
+                "payerPhone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "swapTransactionId": {
                   "codecId": "pg/int4@1",
@@ -9157,18 +9551,129 @@
                   ]
                 }
               ]
+            },
+            "Warehouse": {
+              "checks": [
+                {
+                  "expression": "\"status\" IN ('active', 'inactive')",
+                  "name": "Warehouse_status_check_11063666",
+                  "prefix": "Warehouse_status_check"
+                }
+              ],
+              "columns": {
+                "address": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "code": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "latitude": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "longitude": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "notes": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "phone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "active"
+                  },
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "WarehouseStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "code"
+                  ]
+                }
+              ]
             }
           },
           "valueSet": {
             "BatteryStatus": {
               "kind": "valueSet",
               "values": [
-                "warehouse",
                 "offline",
                 "available",
                 "charging",
                 "in_use",
                 "faulty"
+              ]
+            },
+            "BikeStatus": {
+              "kind": "valueSet",
+              "values": [
+                "available",
+                "reserved",
+                "active"
               ]
             },
             "ErasureRequestStatus": {
@@ -9179,6 +9684,14 @@
                 "approved",
                 "rejected",
                 "completed"
+              ]
+            },
+            "FloatFundingMethod": {
+              "kind": "valueSet",
+              "values": [
+                "bank_transfer",
+                "mobile_money",
+                "cash"
               ]
             },
             "IncidentMessageKind": {
@@ -9294,6 +9807,13 @@
                 "resolved",
                 "dismissed"
               ]
+            },
+            "WarehouseStatus": {
+              "kind": "valueSet",
+              "values": [
+                "active",
+                "inactive"
+              ]
             }
           }
         },
@@ -9301,10 +9821,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2eb350cb953a12c33ad036af920f172e33e5e3c450f8ac229673e668fbdb0fc8"
+    "storageHash": "7fb6e28f9ae842da4a09a936a7dc9f48004ca032ff5e8b24be00d462e35a485b"
   },
   "execution": {
-    "executionHash": "9239c308c12c5f3fc1311909d11af172bdc69990cfe831ab83eea6863386ad7b",
+    "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",
     "mutations": {
       "defaults": [
         {
@@ -9639,6 +10159,27 @@
           },
           "ref": {
             "entry": "Wallet",
+            "field": "updatedAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "Warehouse",
             "field": "updatedAt",
             "namespace": "public"
           }

@@ -1,6 +1,9 @@
 import { IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class ReceiveInventoryBatteryDto {
+  @IsInt()
+  @Min(1)
+  warehouseId: number;
   @IsString()
   @MinLength(3)
   @MaxLength(120)

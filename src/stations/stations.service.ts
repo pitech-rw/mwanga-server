@@ -50,6 +50,34 @@ export class StationsService {
     return rows.map((row) => toSwapReadView(row));
   }
 
+  private async stationListCounts(
+    stationIds: number[],
+  ): Promise<Map<number, { batteryCount: number; transactionCount: number }>> {
+    const counts = new Map<number, { batteryCount: number; transactionCount: number }>();
+    for (const id of stationIds) {
+      counts.set(id, { batteryCount: 0, transactionCount: 0 });
+    }
+
+    if (stationIds.length === 0) {
+      return counts;
+    }
+
+    await Promise.all(
+      stationIds.map(async (stationId) => {
+        const [batteries, transactions] = await Promise.all([
+          this.prisma.db.orm.public.Battery.where({ stationId }).all(),
+          this.prisma.db.orm.public.SwapTransaction.where({ stationId }).all(),
+        ]);
+        counts.set(stationId, {
+          batteryCount: batteries.length,
+          transactionCount: transactions.length,
+        });
+      }),
+    );
+
+    return counts;
+  }
+
   async findAll(ctx: ReadScopeContext): Promise<StationListView[]> {
     const filter = stationReadFilter(ctx);
 
@@ -61,7 +89,11 @@ export class StationsService {
       ? await ordered.all()
       : await ordered.where({ id: filter.stationId }).all();
 
-    return rows.map((station) => toStationListView(station));
+    const counts = await this.stationListCounts(rows.map((station) => station.id));
+
+    return rows.map((station) =>
+      toStationListView(station, counts.get(station.id)),
+    );
   }
 
   async findAvailableBatteries(
@@ -204,21 +236,10 @@ export class StationsService {
 
     this.uploadsService.deleteStoredImageUrlBestEffort(existing.photo);
 
-    return {
-      id: existing.id,
-      code: existing.code,
-      name: existing.name,
-      address: existing.address,
-      latitude: existing.latitude,
-      longitude: existing.longitude,
-      status: existing.status,
-      chargingCapacity: existing.chargingCapacity,
-      model: existing.model,
-      photo: existing.photo,
-      createdAt: existing.createdAt,
-      updatedAt: existing.updatedAt,
-      operators: existing.operators,
-    };
+    return toStationListView(existing, {
+      batteryCount: existing.batteries.length,
+      transactionCount: existing.transactions.length,
+    });
   }
 
   private async allocateNextStationCode(): Promise<string> {

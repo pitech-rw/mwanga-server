@@ -2,6 +2,7 @@ import { apiBadRequest } from '../errors/api-error.js';
 import { InventoryCodes } from '../errors/codes.js';
 import type { PrismaService } from '../prisma.service.js';
 import type { InventoryMovementKind } from '../prisma/types.js';
+import { resolveInventoryWarehouseId } from '../warehouses/default-warehouse.js';
 
 export type InventoryTx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
 
@@ -68,7 +69,7 @@ export async function ensureInventoryItem(
   tx: InventoryTx,
   kind: 'bike' | 'battery',
   assetId: number,
-  options?: { actorUserId?: number; details?: string },
+  options?: { actorUserId?: number; details?: string; warehouseId?: number },
 ): Promise<void> {
   const existing =
     kind === 'bike'
@@ -79,14 +80,18 @@ export async function ensureInventoryItem(
     return;
   }
 
+  const warehouseId = await resolveInventoryWarehouseId(tx, options?.warehouseId);
+
   const item = await tx.orm.public.InventoryItem.create({
     kind,
+    warehouseId,
     bikeId: kind === 'bike' ? assetId : null,
     batteryId: kind === 'battery' ? assetId : null,
   });
 
   await tx.orm.public.InventoryMovement.create({
     inventoryItemId: item.id,
+    warehouseId,
     kind: 'receive',
     bikeId: kind === 'bike' ? assetId : null,
     batteryId: kind === 'battery' ? assetId : null,
@@ -114,6 +119,7 @@ export async function clearInventoryItem(
 
   await tx.orm.public.InventoryMovement.create({
     inventoryItemId: item.id,
+    warehouseId: item.warehouseId,
     kind: movementKind,
     bikeId: item.bikeId,
     batteryId: item.batteryId,

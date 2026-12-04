@@ -1,4 +1,5 @@
 import type {
+  FloatFundingMethod,
   LedgerDirection,
   LedgerLine,
   LedgerTransaction,
@@ -20,6 +21,8 @@ export type PostTransactionInput = {
   /** Balanced lines: at least one debit and one credit, Σdebit = Σcredit. */
   lines: readonly LedgerLineInput[];
   externalReference?: string;
+  fundingMethod?: FloatFundingMethod;
+  payerPhone?: string;
   idempotencyKey?: string;
   actorUserId?: number;
   walletId?: number;

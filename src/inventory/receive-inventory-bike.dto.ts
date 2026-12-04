@@ -1,6 +1,10 @@
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import { BIKE_STATUS_VALUES } from '../bikes/bike-status.js';
 
 export class ReceiveInventoryBikeDto {
+  @IsInt()
+  @Min(1)
+  warehouseId: number;
   @IsString()
   @MinLength(2)
   @MaxLength(40)
@@ -27,9 +31,8 @@ export class ReceiveInventoryBikeDto {
   image?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(30)
-  status?: string;
+  @IsIn(BIKE_STATUS_VALUES)
+  status?: (typeof BIKE_STATUS_VALUES)[number];
 
   @IsOptional()
   @IsString()

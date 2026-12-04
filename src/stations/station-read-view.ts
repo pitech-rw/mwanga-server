@@ -25,6 +25,8 @@ export type StationListView = {
   photo: string | null;
   createdAt: Date | null;
   updatedAt: Date | null;
+  batteryCount: number;
+  transactionCount: number;
   operators: NonNullable<ReturnType<typeof toUserSummary>>[];
 };
 
@@ -33,8 +35,14 @@ export type StationDetailView = StationListView & {
   transactions: SwapReadView[];
 };
 
+export type StationListCounts = {
+  batteryCount: number;
+  transactionCount: number;
+};
+
 export function toStationListView(
   station: Station & { operators?: Parameters<typeof toUserSummary>[0][] },
+  counts?: StationListCounts,
 ): StationListView {
   return {
     id: station.id,
@@ -49,6 +57,8 @@ export function toStationListView(
     photo: station.photo,
     createdAt: station.createdAt,
     updatedAt: station.updatedAt,
+    batteryCount: counts?.batteryCount ?? 0,
+    transactionCount: counts?.transactionCount ?? 0,
     operators: (station.operators ?? [])
       .map((operator) => toUserSummary(operator))
       .filter((operator): operator is NonNullable<typeof operator> => operator != null),

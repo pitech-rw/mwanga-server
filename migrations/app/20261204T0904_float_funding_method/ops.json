@@ -1,0 +1,169 @@
+[
+  {
+    "id": "column.public.LedgerTransaction.fundingMethod",
+    "label": "Add column \"fundingMethod\" to \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "fundingMethod",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"fundingMethod\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "fundingMethod"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"fundingMethod\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"fundingMethod\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD COLUMN \"fundingMethod\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"fundingMethod\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "fundingMethod"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"fundingMethod\" on \"LedgerTransaction\""
+        }
+      },
+      {
+        "description": "verify column \"fundingMethod\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "fundingMethod",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.LedgerTransaction.payerPhone",
+    "label": "Add column \"payerPhone\" to \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "payerPhone",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"payerPhone\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "payerPhone"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"payerPhone\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"payerPhone\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD COLUMN \"payerPhone\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"payerPhone\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "payerPhone"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"payerPhone\" on \"LedgerTransaction\""
+        }
+      },
+      {
+        "description": "verify column \"payerPhone\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "payerPhone",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.LedgerTransaction.LedgerTransaction_fundingMethod_check_f51db584",
+    "label": "Add check constraint \"LedgerTransaction_fundingMethod_check_f51db584\" on \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "LedgerTransaction_fundingMethod_check_f51db584",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerTransaction_fundingMethod_check_f51db584\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_fundingMethod_check_f51db584",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerTransaction_fundingMethod_check_f51db584\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"LedgerTransaction_fundingMethod_check_f51db584\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD CONSTRAINT \"LedgerTransaction_fundingMethod_check_f51db584\" CHECK (\"fundingMethod\" IN ('bank_transfer', 'mobile_money', 'cash'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"LedgerTransaction_fundingMethod_check_f51db584\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "LedgerTransaction_fundingMethod_check_f51db584",
+          "public",
+          "\"public\".\"LedgerTransaction\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

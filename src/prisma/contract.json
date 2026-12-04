@@ -163,6 +163,23 @@
               }
             ]
           },
+          "FloatFundingMethod": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "bank_transfer",
+                "value": "bank_transfer"
+              },
+              {
+                "name": "mobile_money",
+                "value": "mobile_money"
+              },
+              {
+                "name": "cash",
+                "value": "cash"
+              }
+            ]
+          },
           "IncidentMessageKind": {
             "codecId": "pg/text@1",
             "members": [
@@ -2918,6 +2935,19 @@
                   "kind": "scalar"
                 }
               },
+              "fundingMethod": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "FloatFundingMethod",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -2943,6 +2973,13 @@
                   "entityName": "LedgerTransactionKind",
                   "namespaceId": "public",
                   "plane": "domain"
+                }
+              },
+              "payerPhone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 }
               },
               "swapTransactionId": {
@@ -3055,6 +3092,9 @@
                 "externalReference": {
                   "column": "externalReference"
                 },
+                "fundingMethod": {
+                  "column": "fundingMethod"
+                },
                 "id": {
                   "column": "id"
                 },
@@ -3063,6 +3103,9 @@
                 },
                 "kind": {
                   "column": "kind"
+                },
+                "payerPhone": {
+                  "column": "payerPhone"
                 },
                 "swapTransactionId": {
                   "column": "swapTransactionId"
@@ -7702,6 +7745,11 @@
             "LedgerTransaction": {
               "checks": [
                 {
+                  "expression": "\"fundingMethod\" IN ('bank_transfer', 'mobile_money', 'cash')",
+                  "name": "LedgerTransaction_fundingMethod_check_f51db584",
+                  "prefix": "LedgerTransaction_fundingMethod_check"
+                },
+                {
                   "expression": "\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'swap_refund', 'forfeiture', 'adjustment')",
                   "name": "LedgerTransaction_kind_check_be9ecc9c",
                   "prefix": "LedgerTransaction_kind_check"
@@ -7735,6 +7783,17 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "fundingMethod": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "FloatFundingMethod",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
                 "id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -7759,6 +7818,11 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
+                },
+                "payerPhone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "swapTransactionId": {
                   "codecId": "pg/int4@1",
@@ -9578,6 +9642,14 @@
                 "completed"
               ]
             },
+            "FloatFundingMethod": {
+              "kind": "valueSet",
+              "values": [
+                "bank_transfer",
+                "mobile_money",
+                "cash"
+              ]
+            },
             "IncidentMessageKind": {
               "kind": "valueSet",
               "values": [
@@ -9705,7 +9777,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "71ad1981f8db0d6b27e4665e73be8fb01b10f436d373d4f4887ded0b50121748"
+    "storageHash": "f809dec2a3cf9aea16a1f6a3021fea51b971ff7fad8520461e49254354cc479e"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

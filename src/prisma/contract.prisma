@@ -176,6 +176,12 @@ enum LedgerDirection {
   credit
 }
 
+enum FloatFundingMethod {
+  bank_transfer
+  mobile_money
+  cash
+}
+
 enum InventoryItemKind {
   bike
   battery
@@ -409,6 +415,8 @@ model LedgerTransaction {
   walletId           Int?
   swapTransactionId  Int?
   description        String?
+  fundingMethod      FloatFundingMethod?
+  payerPhone         String?
   createdAt          DateTime              @default(now())
 
   actor            User?              @relation("LedgerActor", fields: [actorUserId], references: [id])

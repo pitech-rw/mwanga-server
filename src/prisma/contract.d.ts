@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'71ad1981f8db0d6b27e4665e73be8fb01b10f436d373d4f4887ded0b50121748'>;
+  StorageHashBase<'f809dec2a3cf9aea16a1f6a3021fea51b971ff7fad8520461e49254354cc479e'>;
 export type ExecutionHash =
   ExecutionHashBase<'9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5'>;
 export type ProfileHash =
@@ -329,6 +329,10 @@ type FieldTypeOverrides = {
         };
       };
       readonly LedgerTransaction: {
+        readonly fundingMethod: {
+          readonly output: 'bank_transfer' | 'mobile_money' | 'cash';
+          readonly input: 'bank_transfer' | 'mobile_money' | 'cash';
+        };
         readonly kind: {
           readonly output:
             | 'float_topup'
@@ -472,6 +476,10 @@ type ColumnTypeOverrides = {
       };
     };
     readonly LedgerTransaction: {
+      readonly fundingMethod: {
+        readonly output: 'bank_transfer' | 'mobile_money' | 'cash';
+        readonly input: 'bank_transfer' | 'mobile_money' | 'cash';
+      };
       readonly kind: {
         readonly output:
           'float_topup' | 'agent_topup' | 'swap_fee' | 'swap_refund' | 'forfeiture' | 'adjustment';
@@ -791,9 +799,11 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['LedgerTransaction']['createdAt'];
     description: FieldOutputTypes['public']['LedgerTransaction']['description'];
     externalReference: FieldOutputTypes['public']['LedgerTransaction']['externalReference'];
+    fundingMethod: FieldOutputTypes['public']['LedgerTransaction']['fundingMethod'];
     id: FieldOutputTypes['public']['LedgerTransaction']['id'];
     idempotencyKey: FieldOutputTypes['public']['LedgerTransaction']['idempotencyKey'];
     kind: FieldOutputTypes['public']['LedgerTransaction']['kind'];
+    payerPhone: FieldOutputTypes['public']['LedgerTransaction']['payerPhone'];
     swapTransactionId: FieldOutputTypes['public']['LedgerTransaction']['swapTransactionId'];
     walletId: FieldOutputTypes['public']['LedgerTransaction']['walletId'];
     actor: public_User | null;
@@ -2840,6 +2850,12 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly fundingMethod: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly id: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -2860,6 +2876,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly payerPhone: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly swapTransactionId: {
@@ -4292,6 +4314,10 @@ type ContractBase = Omit<
                 'rejected',
                 'completed',
               ];
+            };
+            readonly FloatFundingMethod: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['bank_transfer', 'mobile_money', 'cash'];
             };
             readonly IncidentMessageKind: {
               readonly kind: 'valueSet';
@@ -5978,6 +6004,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly fundingMethod: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -5988,6 +6018,10 @@ type ContractBase = Omit<
               };
               readonly kind: {
                 readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payerPhone: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly swapTransactionId: {
@@ -6065,9 +6099,11 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly description: { readonly column: 'description' };
                 readonly externalReference: { readonly column: 'externalReference' };
+                readonly fundingMethod: { readonly column: 'fundingMethod' };
                 readonly id: { readonly column: 'id' };
                 readonly idempotencyKey: { readonly column: 'idempotencyKey' };
                 readonly kind: { readonly column: 'kind' };
+                readonly payerPhone: { readonly column: 'payerPhone' };
                 readonly swapTransactionId: { readonly column: 'swapTransactionId' };
                 readonly walletId: { readonly column: 'walletId' };
               };
@@ -7601,6 +7637,14 @@ type ContractBase = Omit<
               { readonly name: 'completed'; readonly value: 'completed' },
             ];
           };
+          readonly FloatFundingMethod: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'bank_transfer'; readonly value: 'bank_transfer' },
+              { readonly name: 'mobile_money'; readonly value: 'mobile_money' },
+              { readonly name: 'cash'; readonly value: 'cash' },
+            ];
+          };
           readonly IncidentMessageKind: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -7737,6 +7781,11 @@ type ContractBase = Omit<
             { readonly name: 'approved'; readonly value: 'approved' },
             { readonly name: 'rejected'; readonly value: 'rejected' },
             { readonly name: 'completed'; readonly value: 'completed' },
+          ];
+          readonly FloatFundingMethod: readonly [
+            { readonly name: 'bank_transfer'; readonly value: 'bank_transfer' },
+            { readonly name: 'mobile_money'; readonly value: 'mobile_money' },
+            { readonly name: 'cash'; readonly value: 'cash' },
           ];
           readonly IncidentMessageKind: readonly [
             { readonly name: 'initial'; readonly value: 'initial' },

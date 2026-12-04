@@ -135,7 +135,10 @@ export class LedgerService {
       if (!ok) {
         apiBadRequest(LedgerCodes.floatTopUpAccounts);
       }
-      if (!input.externalReference?.trim()) {
+      if (input.fundingMethod === 'mobile_money' && !input.payerPhone?.trim()) {
+        apiBadRequest(LedgerCodes.floatTopUpPhoneRequired);
+      }
+      if (input.fundingMethod !== 'cash' && !input.externalReference?.trim()) {
         apiBadRequest(LedgerCodes.floatTopUpReferenceRequired);
       }
     }
@@ -179,11 +182,18 @@ export class LedgerService {
       }
     }
 
+    const externalReference =
+      input.fundingMethod === 'cash' ? undefined : input.externalReference?.trim() || undefined;
+    const payerPhone =
+      input.fundingMethod === 'mobile_money' ? input.payerPhone?.trim() || undefined : undefined;
+
     let created: LedgerTransaction;
     try {
       created = await tx.orm.public.LedgerTransaction.create({
         kind: input.kind,
-        externalReference: input.externalReference?.trim() || undefined,
+        externalReference,
+        fundingMethod: input.fundingMethod,
+        payerPhone,
         idempotencyKey: input.idempotencyKey,
         actorUserId: input.actorUserId,
         walletId: input.walletId,
@@ -239,14 +249,16 @@ export class LedgerService {
     return Number(wallet.balance);
   }
 
-  /** Company bank account -> agent float wallet (agent bought float with a verified bank transfer). */
+  /** Company account -> agent float wallet after a verified bank, mobile-money, or cash payment. */
   async creditFloatInTx(
     tx: LedgerTx,
     params: {
       walletId: number;
       companyAccountId: number;
       amount: number;
-      externalReference: string;
+      externalReference?: string;
+      fundingMethod?: PostTransactionInput['fundingMethod'];
+      payerPhone?: string;
       actorUserId?: number;
       description?: string;
     },
@@ -277,6 +289,8 @@ export class LedgerService {
       walletId: wallet.id,
       actorUserId: params.actorUserId,
       externalReference: params.externalReference,
+      fundingMethod: params.fundingMethod,
+      payerPhone: params.payerPhone,
       description: params.description,
       lines: [
         { direction: 'debit', amount: params.amount, companyAccountId: company.id },

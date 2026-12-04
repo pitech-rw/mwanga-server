@@ -204,6 +204,7 @@ export const LedgerCodes = {
   insufficientWalletBalance: 'ledger.insufficientWalletBalance',
   floatTopUpAccounts: 'ledger.floatTopUpAccounts',
   floatTopUpReferenceRequired: 'ledger.floatTopUpReferenceRequired',
+  floatTopUpPhoneRequired: 'ledger.floatTopUpPhoneRequired',
   companyFloatCreditReferenceRequired: 'ledger.companyFloatCreditReferenceRequired',
   companyFloatSourceAccountMissing: 'ledger.companyFloatSourceAccountMissing',
   currencyMismatchCompanyRevenue: 'ledger.currencyMismatchCompanyRevenue',

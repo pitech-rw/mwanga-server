@@ -35,6 +35,7 @@ export type LedgerLine = Scalars<Models.public_LedgerLine>;
 export type AgentTopUpReceipt = Scalars<Models.public_AgentTopUpReceipt>;
 export type ReceiptSequence = Scalars<Models.public_ReceiptSequence>;
 export type LedgerTransactionKind = Models.public_LedgerTransaction['kind'];
+export type FloatFundingMethod = NonNullable<Models.public_LedgerTransaction['fundingMethod']>;
 export type LedgerDirection = Models.public_LedgerLine['direction'];
 export type InventoryItem = Scalars<Models.public_InventoryItem>;
 export type InventoryItemKind = Models.public_InventoryItem['kind'];

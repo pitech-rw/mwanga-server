@@ -160,6 +160,74 @@ describe.sequential('LedgerService (integration)', { timeout: 120_000 }, () => {
     ).rejects.toBeInstanceOf(HttpException);
   });
 
+  it('records bank transfer, mobile money, and cash funding on float credit', async () => {
+    const { wallet } = await createFundedAgent(0);
+
+    const bank = await db.transaction((tx) =>
+      ledger.creditFloatInTx(tx, {
+        walletId: wallet.id,
+        companyAccountId,
+        amount: 10,
+        fundingMethod: 'bank_transfer',
+        externalReference: uniq('bank'),
+      }),
+    );
+    expect(bank.fundingMethod).toBe('bank_transfer');
+    expect(bank.externalReference).toBeTruthy();
+    expect(bank.payerPhone).toBeNull();
+
+    const momoRef = uniq('momo');
+    const momo = await db.transaction((tx) =>
+      ledger.creditFloatInTx(tx, {
+        walletId: wallet.id,
+        companyAccountId,
+        amount: 5,
+        fundingMethod: 'mobile_money',
+        externalReference: momoRef,
+        payerPhone: '243800000001',
+      }),
+    );
+    expect(momo.fundingMethod).toBe('mobile_money');
+    expect(momo.externalReference).toBe(momoRef);
+    expect(momo.payerPhone).toBe('243800000001');
+
+    await expect(
+      db.transaction((tx) =>
+        ledger.creditFloatInTx(tx, {
+          walletId: wallet.id,
+          companyAccountId,
+          amount: 1,
+          fundingMethod: 'mobile_money',
+          externalReference: uniq('momo-nophone'),
+        }),
+      ),
+    ).rejects.toBeInstanceOf(HttpException);
+
+    const cash = await db.transaction((tx) =>
+      ledger.creditFloatInTx(tx, {
+        walletId: wallet.id,
+        companyAccountId,
+        amount: 3,
+        fundingMethod: 'cash',
+        externalReference: uniq('ignored'),
+      }),
+    );
+    expect(cash.fundingMethod).toBe('cash');
+    expect(cash.externalReference).toBeNull();
+    expect(cash.payerPhone).toBeNull();
+
+    const cashAgain = await db.transaction((tx) =>
+      ledger.creditFloatInTx(tx, {
+        walletId: wallet.id,
+        companyAccountId,
+        amount: 2,
+        fundingMethod: 'cash',
+      }),
+    );
+    expect(cashAgain.externalReference).toBeNull();
+    expect(await balanceOf(wallet.id)).toBe(20);
+  });
+
   it('rejects a duplicate externalReference', async () => {
     const { wallet } = await createFundedAgent(0);
     const externalReference = uniq('dup');

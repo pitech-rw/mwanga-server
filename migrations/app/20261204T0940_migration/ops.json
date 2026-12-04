@@ -1,0 +1,167 @@
+[
+  {
+    "id": "replaceStoredValue.Bike.status.inactive",
+    "label": "Replace value \"inactive\" with \"available\" in column \"status\" of \"Bike\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "Bike"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "replace value \"inactive\" with \"available\" in column \"status\"",
+        "sql": "UPDATE \"public\".\"Bike\" SET \"status\" = $2 WHERE \"status\" = $1",
+        "params": [
+          "inactive",
+          "available"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify no row of \"Bike\" holds value \"inactive\" in column \"status\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"public\".\"Bike\" WHERE \"status\" = $1) AS result",
+        "params": [
+          "inactive"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.bike_status_assign_active_riders",
+    "label": "Set bike status to active when a rider is assigned",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Set bike status to active when a rider is assigned",
+        "sql": "UPDATE \"public\".\"Bike\" SET \"status\" = 'active' WHERE \"userId\" IS NOT NULL"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "data_migration.bike_status_assign_reserved_owners",
+    "label": "Set bike status to reserved when assigned to an owner without a rider",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Set bike status to reserved when assigned to an owner without a rider",
+        "sql": "UPDATE \"public\".\"Bike\" SET \"status\" = 'reserved' WHERE \"ownerId\" IS NOT NULL AND \"userId\" IS NULL"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "data_migration.bike_status_available_stock",
+    "label": "Set unassigned bikes to available (warehouse / for sale)",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Set unassigned bikes to available (warehouse / for sale)",
+        "sql": "UPDATE \"public\".\"Bike\" SET \"status\" = 'available' WHERE \"userId\" IS NULL AND \"ownerId\" IS NULL AND \"status\" = 'active'"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "setDefault.Bike.status",
+    "label": "Set default on \"Bike\".\"status\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "Bike"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"status\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Bike",
+          "status"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"status\" on \"Bike\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set default on \"status\"",
+        "sql": "ALTER TABLE \"public\".\"Bike\" ALTER COLUMN \"status\" SET DEFAULT 'available'"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "checkConstraint.Bike.Bike_status_check_ce8cefb2",
+    "label": "Add check constraint \"Bike_status_check_ce8cefb2\" on \"Bike\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Bike_status_check_ce8cefb2",
+        "table": "Bike"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Bike_status_check_ce8cefb2\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Bike_status_check_ce8cefb2",
+          "public",
+          "\"public\".\"Bike\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Bike_status_check_ce8cefb2\" on \"Bike\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Bike_status_check_ce8cefb2\"",
+        "sql": "ALTER TABLE \"public\".\"Bike\" ADD CONSTRAINT \"Bike_status_check_ce8cefb2\" CHECK (\"status\" IN ('available', 'reserved', 'active'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Bike_status_check_ce8cefb2\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Bike_status_check_ce8cefb2",
+          "public",
+          "\"public\".\"Bike\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

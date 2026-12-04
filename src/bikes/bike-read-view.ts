@@ -1,4 +1,5 @@
 import { toUserSummary } from '../api/user-summary.js';
+import type { BikeStatusValue } from './bike-status.js';
 import type { BikeReadRow } from './bike-read.query.js';
 
 export type BikeOwnerSummary = {
@@ -24,7 +25,7 @@ export type BikeReadView = {
   serialNumber: string;
   model: string;
   image: string | null;
-  status: string;
+  status: BikeStatusValue;
   ownerId: number | null;
   userId: number | null;
   currentBatteryId: number | null;

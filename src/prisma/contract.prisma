@@ -127,6 +127,12 @@ enum BatteryStatus {
   faulty
 }
 
+enum BikeStatus {
+  available
+  reserved
+  active
+}
+
 enum WarehouseStatus {
   active
   inactive
@@ -235,7 +241,7 @@ model Bike {
   serialNumber     String   @unique
   model            String
   image            String?
-  status           String   @default("active")
+  status           BikeStatus @default(available)
   ownerId          Int?
   userId           Int?
   currentBatteryId  Int?     @unique

@@ -98,7 +98,7 @@ export class OwnersService {
               chassisNumber: bike.chassisNumber,
               serialNumber: bike.serialNumber,
               model: bike.model,
-              status: 'active',
+              status: 'reserved',
               ownerId: owner.id,
             });
           }

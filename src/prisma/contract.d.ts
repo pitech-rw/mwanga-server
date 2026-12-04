@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'f809dec2a3cf9aea16a1f6a3021fea51b971ff7fad8520461e49254354cc479e'>;
+  StorageHashBase<'7fb6e28f9ae842da4a09a936a7dc9f48004ca032ff5e8b24be00d462e35a485b'>;
 export type ExecutionHash =
   ExecutionHashBase<'9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5'>;
 export type ProfileHash =
@@ -282,6 +282,12 @@ type FieldTypeOverrides = {
       readonly BatteryReading: {
         readonly direction: { readonly output: 'in' | 'out'; readonly input: 'in' | 'out' };
       };
+      readonly Bike: {
+        readonly status: {
+          readonly output: 'available' | 'reserved' | 'active';
+          readonly input: 'available' | 'reserved' | 'active';
+        };
+      };
       readonly ErasureRequest: {
         readonly status: {
           readonly output: 'pending' | 'pending_approval' | 'approved' | 'rejected' | 'completed';
@@ -429,6 +435,12 @@ type ColumnTypeOverrides = {
     };
     readonly BatteryReading: {
       readonly direction: { readonly output: 'in' | 'out'; readonly input: 'in' | 'out' };
+    };
+    readonly Bike: {
+      readonly status: {
+        readonly output: 'available' | 'reserved' | 'active';
+        readonly input: 'available' | 'reserved' | 'active';
+      };
     };
     readonly ErasureRequest: {
       readonly status: {
@@ -1869,7 +1881,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly default: {
                     readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/text@1', 'active'>;
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'available'>;
                   };
                   readonly many: false;
                 };
@@ -4304,6 +4316,10 @@ type ContractBase = Omit<
             readonly BatteryStatus: {
               readonly kind: 'valueSet';
               readonly values: readonly ['offline', 'available', 'charging', 'in_use', 'faulty'];
+            };
+            readonly BikeStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['available', 'reserved', 'active'];
             };
             readonly ErasureRequestStatus: {
               readonly kind: 'valueSet';
@@ -7627,6 +7643,14 @@ type ContractBase = Omit<
               { readonly name: 'faulty'; readonly value: 'faulty' },
             ];
           };
+          readonly BikeStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'available'; readonly value: 'available' },
+              { readonly name: 'reserved'; readonly value: 'reserved' },
+              { readonly name: 'active'; readonly value: 'active' },
+            ];
+          };
           readonly ErasureRequestStatus: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -7774,6 +7798,11 @@ type ContractBase = Omit<
             { readonly name: 'charging'; readonly value: 'charging' },
             { readonly name: 'in_use'; readonly value: 'in_use' },
             { readonly name: 'faulty'; readonly value: 'faulty' },
+          ];
+          readonly BikeStatus: readonly [
+            { readonly name: 'available'; readonly value: 'available' },
+            { readonly name: 'reserved'; readonly value: 'reserved' },
+            { readonly name: 'active'; readonly value: 'active' },
           ];
           readonly ErasureRequestStatus: readonly [
             { readonly name: 'pending'; readonly value: 'pending' },

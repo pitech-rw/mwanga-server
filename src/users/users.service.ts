@@ -18,12 +18,34 @@ import { presentSafeUser } from '../erasure/present-safe-user.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { SafeUser, UserType } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
+import { assertMayManageAdminAccount } from './admin-account-guard.js';
 import { assertUserActiveForAssignment } from './assert-user-active.js';
 import { CreateUserDto } from './create-user.dto.js';
 import type { RegisterRiderDto } from './register-rider.dto.js';
 import { resolveSwapperStationId } from './swapper-station-assignment.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateUserDto } from './update-user.dto.js';
+
+/**
+ * An owner who rides (Owner.isRider) listed as a rider of their own fleet. They swap and get topped up through
+ * the fleet wallet, so that is the row's wallet; `fleetOwner` is their own Owner record.
+ */
+function ownerRiderRow<
+  U extends { id: number; isActive: boolean; erasedAt: Date | null; passwordHash?: string | null },
+  W,
+>(owner: { id: number; name: string; isRider: boolean; portalUser: U | null; wallet: W | null }) {
+  const account = owner.portalUser;
+  if (!owner.isRider || !account || !account.isActive || account.erasedAt != null) {
+    return null;
+  }
+  return {
+    ...presentSafeUser(account),
+    directoryKind: 'rider' as const,
+    ownerOperator: true,
+    fleetOwner: { id: owner.id, name: owner.name },
+    wallet: owner.wallet,
+  };
+}
 
 @Injectable()
 export class UsersService {
@@ -54,12 +76,20 @@ export class UsersService {
         .orderBy((user) => user.createdAt.desc())
         .all();
 
-      const riderRows = riders
+      const riderRows: Record<string, unknown>[] = riders
         .filter((user) => user.riderWallet != null)
         .map((user) => ({
           ...presentSafeUser(user),
           directoryKind: 'rider' as const,
         }));
+
+      const ownFleet = await this.prisma.db.orm.public.Owner.include('wallet')
+        .include('portalUser')
+        .first({ id: fleetOwnerId });
+      const selfRow = ownFleet ? ownerRiderRow(ownFleet) : null;
+      if (selfRow) {
+        riderRows.push(selfRow);
+      }
 
       const label = (row: Record<string, unknown>) => {
         const first = typeof row.firstName === 'string' ? row.firstName : '';
@@ -81,17 +111,25 @@ export class UsersService {
         .orderBy((user) => user.createdAt.desc())
         .all(),
       this.prisma.db.orm.public.Owner.include('wallet')
+        .include('portalUser')
         .orderBy((owner) => owner.createdAt.desc())
         .all(),
     ]);
 
-    // Only registered riders (wallet opened via POST /users/riders) belong in the directory.
-    const riderRows = riders
+    // Only registered riders (wallet opened via POST /users/riders) belong in the directory,
+    // plus owners who ride their own fleet's bikes.
+    const riderRows: Record<string, unknown>[] = riders
       .filter((user) => user.riderWallet != null)
       .map((user) => ({
         ...presentSafeUser(user),
         directoryKind: 'rider' as const,
       }));
+    for (const owner of owners) {
+      const row = ownerRiderRow(owner);
+      if (row) {
+        riderRows.push(row);
+      }
+    }
 
     const ownerRows = owners.map((owner) => ({
       directoryKind: 'owner' as const,
@@ -216,7 +254,9 @@ export class UsersService {
     return presentSafeUser(user);
   }
 
-  async create(data: CreateUserDto): Promise<SafeUser> {
+  /** `ctx` is the acting user; omitted only by self sign-up, which never creates admins. */
+  async create(data: CreateUserDto, ctx?: ReadScopeContext): Promise<SafeUser> {
+    assertMayManageAdminAccount(ctx, data.type === 'admin');
     assertOwnerTypeInvariant(data.type as UserType, data.ownerId ?? null);
 
     if (data.type === 'rider' && data.ownerId != null) {
@@ -323,6 +363,7 @@ export class UsersService {
     if (!existing) {
       throw new NotFoundException(`User with id ${id} not found`);
     }
+    assertMayManageAdminAccount(ctx, existing.type === 'admin' || data.type === 'admin');
 
     let roleId: number | undefined;
     const nextType = (data.type ?? existing.type) as UserTypeName;
@@ -463,7 +504,8 @@ export class UsersService {
   }
 
   async remove(id: number, ctx: ReadScopeContext): Promise<SafeUser> {
-    await this.findOne(id, ctx);
+    const target = await this.findOne(id, ctx);
+    assertMayManageAdminAccount(ctx, target.type === 'admin');
 
     if (id === ctx.user.sub) {
       apiBadRequest(UsersCodes.cannotDeactivateSelf);

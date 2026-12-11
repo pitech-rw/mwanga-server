@@ -62,6 +62,9 @@ export class OwnersService {
   }
 
   async create(data: CreateOwnerDto): Promise<OwnerReadView> {
+    if (data.isRider && data.userId == null) {
+      apiBadRequest(OwnersCodes.riderNeedsAccount);
+    }
     if (data.userId != null) {
       const user = await this.prisma.db.orm.public.User.first({ id: data.userId });
       if (!user) {
@@ -84,6 +87,7 @@ export class OwnersService {
             phone: data.phone,
             status: data.status ?? 'active',
             userId: data.userId,
+            isRider: data.isRider ?? false,
           });
 
         await tx.orm.public.Wallet.create({
@@ -124,7 +128,13 @@ export class OwnersService {
   }
 
   async update(id: number, data: UpdateOwnerDto, ctx: ReadScopeContext): Promise<OwnerReadView> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
+
+    const nextUserId = data.userId !== undefined ? data.userId : existing.userId;
+    const nextIsRider = data.isRider ?? existing.isRider;
+    if (nextIsRider && nextUserId == null) {
+      apiBadRequest(OwnersCodes.riderNeedsAccount);
+    }
 
     if (data.userId !== undefined && data.userId != null) {
       const user = await this.prisma.db.orm.public.User.first({ id: data.userId });
@@ -147,6 +157,7 @@ export class OwnersService {
             phone: data.phone,
             status: data.status,
             userId: data.userId,
+            isRider: data.isRider,
           }),
         );
 

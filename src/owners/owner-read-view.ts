@@ -7,6 +7,7 @@ type OwnerReadRow = {
   phone: string | null;
   status: string;
   userId: number | null;
+  isRider: boolean;
   createdAt: Date;
   updatedAt: Date;
   portalUser?: Parameters<typeof toUserSummary>[0];
@@ -26,6 +27,7 @@ export type OwnerReadView = {
   phone: string | null;
   status: string;
   userId: number | null;
+  isRider: boolean;
   createdAt: Date;
   updatedAt: Date;
   portalUser: ReturnType<typeof toUserSummary>;
@@ -45,6 +47,7 @@ export function toOwnerReadView(row: OwnerReadRow): OwnerReadView {
     phone: row.phone,
     status: row.status,
     userId: row.userId,
+    isRider: row.isRider,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     portalUser: toUserSummary(row.portalUser),

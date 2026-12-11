@@ -43,6 +43,7 @@ export const UsersCodes = {
   inactiveMustReactivateFirst: 'users.inactiveMustReactivateFirst',
   mustBeRider: 'users.mustBeRider',
   riderAlreadyRegistered: 'users.riderAlreadyRegistered',
+  adminAccountRequiresAdmin: 'users.adminAccountRequiresAdmin',
 } as const;
 
 export const OwnersCodes = {
@@ -51,6 +52,7 @@ export const OwnersCodes = {
   portalUserMustNotHaveOwnerId: 'owners.portalUserMustNotHaveOwnerId',
   duplicatePortalUser: 'owners.duplicatePortalUser',
   duplicateIdentity: 'owners.duplicateIdentity',
+  riderNeedsAccount: 'owners.riderNeedsAccount',
 } as const;
 
 export const WalletsCodes = {

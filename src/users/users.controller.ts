@@ -104,8 +104,11 @@ export class UsersController {
   @RequirePermissions(PERMISSIONS.users.write)
   @ApiOperation({ summary: 'Create a user' })
   @ApiCreatedResponse({ description: 'Created user' })
-  create(@Body() createUserDto: CreateUserDto): Promise<SafeUser> {
-    return this.usersService.create(createUserDto);
+  create(
+    @Body() createUserDto: CreateUserDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<SafeUser> {
+    return this.usersService.create(createUserDto, this.readCtx(user));
   }
 
   @Patch(':id')

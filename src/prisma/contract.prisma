@@ -211,6 +211,8 @@ model Owner {
   phone     String?
   status    String   @default("active")
   userId    Int?     @unique
+  /// Owner who also rides their own fleet's bikes (owner-operator); swaps are paid from the fleet wallet.
+  isRider   Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @onCreate(now()) @onUpdate(now())
 

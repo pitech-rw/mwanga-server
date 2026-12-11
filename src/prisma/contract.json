@@ -3317,6 +3317,13 @@
                   "kind": "scalar"
                 }
               },
+              "isRider": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "name": {
                 "nullable": false,
                 "type": {
@@ -3445,6 +3452,9 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "isRider": {
+                  "column": "isRider"
                 },
                 "name": {
                   "column": "name"
@@ -8141,6 +8151,15 @@
                   },
                   "nullable": false
                 },
+                "isRider": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
                 "name": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -9852,7 +9871,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2cb9a63d1cca62f817c130db7ceff3c71e94214da3ba413a88dd16e05593dd36"
+    "storageHash": "12f96a217e29795ffe5fd75a44dd14c688cccda1bd6348bc2b0c6820a338d8ee"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

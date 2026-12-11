@@ -120,11 +120,13 @@ enum ReadingDirection {
 }
 
 enum BatteryStatus {
-  offline
   available
   charging
   in_use
   faulty
+  grounded
+  maintenance
+  retired
 }
 
 enum BikeStatus {

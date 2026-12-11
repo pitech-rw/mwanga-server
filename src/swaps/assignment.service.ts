@@ -245,8 +245,9 @@ export class AssignmentService {
 
       await recordBatteryReading(tx, created.id, bike.currentBatteryId, 'in', dto.incomingSoc);
 
+      // Reserved for this rider: `in_use` means it's assigned keeps it off the shelf until the swap completes or is cancelled.
       await tx.orm.public.Battery.where({ id: shelfPack.id }).update({
-        status: 'offline',
+        status: 'in_use',
         stationId: dto.stationId,
       });
 

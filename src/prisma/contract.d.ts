@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'7fb6e28f9ae842da4a09a936a7dc9f48004ca032ff5e8b24be00d462e35a485b'>;
+  StorageHashBase<'a05f427ecc296a79bf5c76f5ec0fab263f1f4fc60abd3eaa64b23f03d7479168'>;
 export type ExecutionHash =
   ExecutionHashBase<'9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5'>;
 export type ProfileHash =
@@ -275,8 +275,10 @@ type FieldTypeOverrides = {
     readonly models: {
       readonly Battery: {
         readonly status: {
-          readonly output: 'offline' | 'available' | 'charging' | 'in_use' | 'faulty';
-          readonly input: 'offline' | 'available' | 'charging' | 'in_use' | 'faulty';
+          readonly output:
+            'available' | 'charging' | 'in_use' | 'faulty' | 'grounded' | 'maintenance' | 'retired';
+          readonly input:
+            'available' | 'charging' | 'in_use' | 'faulty' | 'grounded' | 'maintenance' | 'retired';
         };
       };
       readonly BatteryReading: {
@@ -429,8 +431,10 @@ type ColumnTypeOverrides = {
   readonly public: {
     readonly Battery: {
       readonly status: {
-        readonly output: 'offline' | 'available' | 'charging' | 'in_use' | 'faulty';
-        readonly input: 'offline' | 'available' | 'charging' | 'in_use' | 'faulty';
+        readonly output:
+          'available' | 'charging' | 'in_use' | 'faulty' | 'grounded' | 'maintenance' | 'retired';
+        readonly input:
+          'available' | 'charging' | 'in_use' | 'faulty' | 'grounded' | 'maintenance' | 'retired';
       };
     };
     readonly BatteryReading: {
@@ -4315,7 +4319,15 @@ type ContractBase = Omit<
           readonly valueSet: {
             readonly BatteryStatus: {
               readonly kind: 'valueSet';
-              readonly values: readonly ['offline', 'available', 'charging', 'in_use', 'faulty'];
+              readonly values: readonly [
+                'available',
+                'charging',
+                'in_use',
+                'faulty',
+                'grounded',
+                'maintenance',
+                'retired',
+              ];
             };
             readonly BikeStatus: {
               readonly kind: 'valueSet';
@@ -7636,11 +7648,13 @@ type ContractBase = Omit<
           readonly BatteryStatus: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
-              { readonly name: 'offline'; readonly value: 'offline' },
               { readonly name: 'available'; readonly value: 'available' },
               { readonly name: 'charging'; readonly value: 'charging' },
               { readonly name: 'in_use'; readonly value: 'in_use' },
               { readonly name: 'faulty'; readonly value: 'faulty' },
+              { readonly name: 'grounded'; readonly value: 'grounded' },
+              { readonly name: 'maintenance'; readonly value: 'maintenance' },
+              { readonly name: 'retired'; readonly value: 'retired' },
             ];
           };
           readonly BikeStatus: {
@@ -7793,11 +7807,13 @@ type ContractBase = Omit<
         };
         readonly enumMemberTypes?: {
           readonly BatteryStatus: readonly [
-            { readonly name: 'offline'; readonly value: 'offline' },
             { readonly name: 'available'; readonly value: 'available' },
             { readonly name: 'charging'; readonly value: 'charging' },
             { readonly name: 'in_use'; readonly value: 'in_use' },
             { readonly name: 'faulty'; readonly value: 'faulty' },
+            { readonly name: 'grounded'; readonly value: 'grounded' },
+            { readonly name: 'maintenance'; readonly value: 'maintenance' },
+            { readonly name: 'retired'; readonly value: 'retired' },
           ];
           readonly BikeStatus: readonly [
             { readonly name: 'available'; readonly value: 'available' },

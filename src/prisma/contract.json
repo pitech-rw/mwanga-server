@@ -117,10 +117,6 @@
             "codecId": "pg/text@1",
             "members": [
               {
-                "name": "offline",
-                "value": "offline"
-              },
-              {
                 "name": "available",
                 "value": "available"
               },
@@ -135,6 +131,18 @@
               {
                 "name": "faulty",
                 "value": "faulty"
+              },
+              {
+                "name": "grounded",
+                "value": "grounded"
+              },
+              {
+                "name": "maintenance",
+                "value": "maintenance"
+              },
+              {
+                "name": "retired",
+                "value": "retired"
               }
             ]
           },
@@ -6081,8 +6089,8 @@
             "Battery": {
               "checks": [
                 {
-                  "expression": "\"status\" IN ('offline', 'available', 'charging', 'in_use', 'faulty')",
-                  "name": "Battery_status_check_d1516b84",
+                  "expression": "\"status\" IN ('available', 'charging', 'in_use', 'faulty', 'grounded', 'maintenance', 'retired')",
+                  "name": "Battery_status_check_eb142d50",
                   "prefix": "Battery_status_check"
                 }
               ],
@@ -9661,11 +9669,13 @@
             "BatteryStatus": {
               "kind": "valueSet",
               "values": [
-                "offline",
                 "available",
                 "charging",
                 "in_use",
-                "faulty"
+                "faulty",
+                "grounded",
+                "maintenance",
+                "retired"
               ]
             },
             "BikeStatus": {
@@ -9821,7 +9831,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7fb6e28f9ae842da4a09a936a7dc9f48004ca032ff5e8b24be00d462e35a485b"
+    "storageHash": "a05f427ecc296a79bf5c76f5ec0fab263f1f4fc60abd3eaa64b23f03d7479168"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

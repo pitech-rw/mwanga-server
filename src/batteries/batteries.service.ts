@@ -9,7 +9,8 @@ import type { Battery } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { buildBatteryReadQuery, buildBatterySerialReadQuery } from './battery-read.query.js';
 import { toBatteryReadView, type BatteryReadView } from './battery-read-view.js';
-import { batteryStatusAtStation } from './battery-status.js';
+import { isOpenSwapStatus } from '../swaps/swap-state-machine.js';
+import { BATTERY_STATUS_IN_STOCK, batteryStatusAtStation, isBatteryNonAssignable } from './battery-status.js';
 import {
   batteryBelongsInInventory,
   ensureInventoryItem,
@@ -155,7 +156,7 @@ export class BatteriesService {
     }
 
     const soc = data.soc ?? 100;
-    const defaultStatus = 'offline' as const;
+    const defaultStatus = 'available' as const;
 
     try {
       return await this.prisma.db.transaction(async (tx) => {
@@ -215,8 +216,7 @@ export class BatteriesService {
         (data.soc !== undefined &&
         stationIdAfterPatch != null &&
         existing.status !== 'in_use' &&
-        existing.status !== 'faulty' &&
-        existing.status !== 'offline'
+        !isBatteryNonAssignable(existing.status)
           ? batteryStatusAtStation(data.soc)
           : undefined),
       soc: data.soc,
@@ -233,10 +233,7 @@ export class BatteriesService {
     }
 
     if (nextStatus === 'in_use' && !wantsBikeAttach) {
-      const mountedOn = await this.prisma.db.orm.public.Bike.where({
-        currentBatteryId: id,
-      }).first();
-      if (!mountedOn) {
+      if (!(await this.isMountedOrReserved(this.prisma.db, id))) {
         apiBadRequest(BatteriesCodes.inUseRequiresBike);
       }
     }
@@ -289,17 +286,24 @@ export class BatteriesService {
     if (battery.status === 'charging' && battery.stationId == null) {
       apiBadRequest(BatteriesCodes.chargingRequiresStation);
     }
-    if (battery.status === 'in_use') {
-      const mounted = await tx.orm.public.Bike.where({ currentBatteryId: battery.id }).first();
-      if (!mounted) {
-        apiBadRequest(BatteriesCodes.inUseRequiresBike);
-      }
+    if (battery.status === 'in_use' && !(await this.isMountedOrReserved(tx, battery.id))) {
+      apiBadRequest(BatteriesCodes.inUseRequiresBike);
     }
   }
 
+  /** `in_use` packs are mounted on a bike, or reserved at a station for an open swap. */
+  private async isMountedOrReserved(client: typeof this.prisma.db | Tx, batteryId: number): Promise<boolean> {
+    const mounted = await client.orm.public.Bike.where({ currentBatteryId: batteryId }).first();
+    if (mounted) {
+      return true;
+    }
+    const swaps = await client.orm.public.SwapTransaction.where({ newBatteryId: batteryId }).all();
+    return swaps.some((swap) => isOpenSwapStatus(swap.status));
+  }
+
   private assertBatteryAssignableStatus(status: string | undefined): void {
-    if (status === 'offline' || status === 'faulty') {
-      apiBadRequest(BatteriesCodes.offlineCannotAssign);
+    if (isBatteryNonAssignable(status)) {
+      apiBadRequest(BatteriesCodes.notAssignable);
     }
   }
 
@@ -460,7 +464,7 @@ export class BatteriesService {
     return this.presentBatteryRead(batteryId, tx);
   }
 
-  /** Clear station/bike placement and sync warehouse inventory (offline/faulty keep their status). */
+  /** Clear station/bike placement and sync warehouse inventory (out-of-service packs keep their status). */
   async returnToInventory(id: number, ctx: ReadScopeContext): Promise<BatteryReadView> {
     await this.findOne(id, ctx);
 
@@ -472,14 +476,9 @@ export class BatteriesService {
 
       await this.clearBatteryFromBikes(tx, id);
 
-      const preserveStatus = existing.status === 'offline' || existing.status === 'faulty';
-      const statusAfter = preserveStatus
+      const statusAfter = isBatteryNonAssignable(existing.status)
         ? existing.status
-        : existing.status === 'in_use' ||
-            existing.status === 'charging' ||
-            existing.status === 'available'
-          ? 'offline'
-          : existing.status;
+        : BATTERY_STATUS_IN_STOCK;
 
       const battery = await tx.orm.public.Battery.where({ id }).update({
         stationId: null,

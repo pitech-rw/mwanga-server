@@ -281,7 +281,7 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
   it('cancel releases the reserved pack and charges nothing', async () => {
     const s = await scenario(100);
     const { assignment } = await service.assignBattery(s.dto(10), s.actor);
-    expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('offline');
+    expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('in_use');
 
     await service.completeSwap(assignment.swapId, 'cancelled', {}, s.actor);
 

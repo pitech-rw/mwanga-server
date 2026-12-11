@@ -19,11 +19,10 @@ export class ReceiveInventoryBatteryDto {
   @MaxLength(80)
   oem?: string;
 
-  @IsOptional()
   @IsString()
   @MinLength(2)
   @MaxLength(120)
-  model?: string;
+  model: string;
 
   @IsOptional()
   @IsNumber()

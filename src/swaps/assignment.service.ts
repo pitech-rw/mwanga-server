@@ -238,7 +238,7 @@ export class AssignmentService {
         fullBatteryFee: asNumeric(fullBatteryFee),
         incomingSoc: dto.incomingSoc,
         walletBalanceAfter: asNumeric(payerWallet.balance),
-        notes: dto.notes ?? 'Battery assigned by system',
+        notes: dto.notes ?? 'Manual assignment',
         batteryPercentagePhotoUrl: '',
         ...statusTimestampsForTransition('assigned', assignedAt),
       });

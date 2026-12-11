@@ -55,9 +55,13 @@ export class BikesController {
     return this.bikesService.findOne(id, this.readCtx(user));
   }
 
+  /** Bikes normally enter through warehouse inventory (`POST /inventory/receive/bike`); direct create is an admin escape hatch. */
   @Post()
-  @RequirePermissions(PERMISSIONS.bikes.write)
-  @ApiOperation({ summary: 'Create a bike' })
+  @RequirePermissions(PERMISSIONS.system.admin)
+  @ApiOperation({
+    summary: 'Create a bike (admin only)',
+    description: 'Admins only. Everyone else receives bikes via POST /inventory/receive/bike.',
+  })
   @ApiCreatedResponse({ description: 'Created bike' })
   create(@Body() createBikeDto: CreateBikeDto): Promise<Bike> {
     return this.bikesService.create(createBikeDto);

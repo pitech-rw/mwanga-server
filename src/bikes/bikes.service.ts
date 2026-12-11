@@ -182,6 +182,24 @@ export class BikesService {
     }
   }
 
+  /**
+   * A rider is on one bike at a time (Bike.userId is unique): before putting them on `bikeId`,
+   * release whatever other bike they ride back to its owner.
+   */
+  async releaseRiderFromOtherBike(tx: Tx, userId: number, bikeId: number): Promise<void> {
+    const previous = await tx.orm.public.Bike.where({ userId }).first();
+    if (!previous || previous.id === bikeId) {
+      return;
+    }
+    const released = await tx.orm.public.Bike.where({ id: previous.id }).update({
+      userId: null,
+      status: bikeStatusForAssignment({ ownerId: previous.ownerId, userId: null }),
+    });
+    if (released) {
+      await syncBikeInventory(tx, released);
+    }
+  }
+
   async update(id: number, data: UpdateBikeDto, ctx: ReadScopeContext): Promise<BikeReadView> {
     const existing = await this.findOne(id, ctx);
     const previousImage = existing.image;
@@ -237,19 +255,8 @@ export class BikesService {
           await assertBikeMayReturnToWarehouse(tx, existing);
         }
 
-        // A rider is on one bike at a time (Bike.userId is unique): re-assigning moves them,
-        // releasing their previous bike back to its owner first.
         if (nextUserId != null && nextUserId !== existing.userId) {
-          const previous = await tx.orm.public.Bike.where({ userId: nextUserId }).first();
-          if (previous && previous.id !== id) {
-            const released = await tx.orm.public.Bike.where({ id: previous.id }).update({
-              userId: null,
-              status: bikeStatusForAssignment({ ownerId: previous.ownerId, userId: null }),
-            });
-            if (released) {
-              await syncBikeInventory(tx, released);
-            }
-          }
+          await this.releaseRiderFromOtherBike(tx, nextUserId, id);
         }
 
         const updated = await tx.orm.public.Bike.where({ id }).update(

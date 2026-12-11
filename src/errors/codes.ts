@@ -177,6 +177,7 @@ export const InventoryCodes = {
   notBike: 'inventory.notBike',
   ownerNotFound: 'inventory.ownerNotFound',
   notBattery: 'inventory.notBattery',
+  batteryNotInStock: 'inventory.batteryNotInStock',
   stationNotFound: 'inventory.stationNotFound',
   bikeReturnRequiresStation: 'inventory.bikeReturnRequiresStation',
 } as const;

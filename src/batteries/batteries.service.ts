@@ -301,6 +301,11 @@ export class BatteriesService {
     return swaps.some((swap) => isOpenSwapStatus(swap.status));
   }
 
+  /** Mount a pack on a bike inside the caller's transaction (warehouse issue of bike + pack). */
+  attachToBikeInTx(tx: Tx, batteryId: number, bikeId: number): Promise<BatteryReadView> {
+    return this.applyAttachToBike(tx, batteryId, bikeId, {});
+  }
+
   private assertBatteryAssignableStatus(status: string | undefined): void {
     if (isBatteryNonAssignable(status)) {
       apiBadRequest(BatteriesCodes.notAssignable);

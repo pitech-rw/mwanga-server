@@ -72,6 +72,7 @@ export class UsersService {
       const riders = await this.prisma.db.orm.public.User.include('role')
         .include('riderWallet')
         .include('fleetOwner')
+        .include('assignedBike')
         .where({ type: 'rider', ownerId: fleetOwnerId, isActive: true, ...VISIBLE_USER_WHERE })
         .orderBy((user) => user.createdAt.desc())
         .all();
@@ -84,7 +85,7 @@ export class UsersService {
         }));
 
       const ownFleet = await this.prisma.db.orm.public.Owner.include('wallet')
-        .include('portalUser')
+        .include('portalUser', (user) => user.include('assignedBike'))
         .first({ id: fleetOwnerId });
       const selfRow = ownFleet ? ownerRiderRow(ownFleet) : null;
       if (selfRow) {
@@ -107,11 +108,12 @@ export class UsersService {
       this.prisma.db.orm.public.User.include('role')
         .include('riderWallet')
         .include('fleetOwner')
+        .include('assignedBike')
         .where({ type: 'rider', isActive: true, ...VISIBLE_USER_WHERE })
         .orderBy((user) => user.createdAt.desc())
         .all(),
       this.prisma.db.orm.public.Owner.include('wallet')
-        .include('portalUser')
+        .include('portalUser', (user) => user.include('assignedBike'))
         .orderBy((owner) => owner.createdAt.desc())
         .all(),
     ]);

@@ -23,7 +23,9 @@ import {
   assertBikeMayReturnToWarehouse,
   batteryBelongsInInventory,
   ensureInventoryItem,
+  syncBikeInventory,
 } from './inventory-lifecycle.js';
+import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import { IssueInventoryBatteryBikeDto } from './issue-inventory-battery-bike.dto.js';
 import { IssueInventoryBatteryStationDto } from './issue-inventory-battery-station.dto.js';
 import { IssueInventoryBikeDto } from './issue-inventory-bike.dto.js';
@@ -211,17 +213,54 @@ export class InventoryService {
 
     if (data.userId != null) {
       await assertRiderBelongsToOwner(this.prisma, data.userId, data.ownerId);
-      apiBadRequest(BikesCodes.riderRequiresBattery);
+      // A rider needs a pack on the bike, and a warehouse bike cannot hold one: the pack is issued with it.
+      if (data.batteryId == null) {
+        apiBadRequest(BikesCodes.riderRequiresBattery);
+      }
+      await assertUserActiveForAssignment(this.prisma, data.userId);
     }
 
-    return this.bikesService.update(
-      item.bikeId,
-      {
-        ownerId: data.ownerId,
-        userId: data.userId,
-      },
-      ctx,
-    );
+    if (data.batteryId == null) {
+      return this.bikesService.update(item.bikeId, { ownerId: data.ownerId }, ctx);
+    }
+
+    const batteryItem = await this.itemQuery().first({ batteryId: data.batteryId });
+    if (!batteryItem) {
+      apiBadRequest(InventoryCodes.batteryNotInStock);
+    }
+    await this.findOne(batteryItem.id, ctx);
+
+    const bikeId = item.bikeId;
+    const batteryId = data.batteryId;
+    const { ownerId, userId } = data;
+    const actorUserId = ctx.user.sub;
+
+    // Owner, pack and rider land together, or not at all.
+    await this.prisma.db.transaction(async (tx) => {
+      const owned = await tx.orm.public.Bike.where({ id: bikeId }).update({
+        ownerId,
+        status: bikeStatusForAssignment({ ownerId, userId: null }),
+      });
+      if (!owned) {
+        throw new NotFoundException(`Bike with id ${bikeId} not found`);
+      }
+      await syncBikeInventory(tx, owned, actorUserId);
+
+      await this.batteriesService.attachToBikeInTx(tx, batteryId, bikeId);
+
+      if (userId != null) {
+        await this.bikesService.releaseRiderFromOtherBike(tx, userId, bikeId);
+        const ridden = await tx.orm.public.Bike.where({ id: bikeId }).update({
+          userId,
+          status: bikeStatusForAssignment({ ownerId, userId }),
+        });
+        if (ridden) {
+          await syncBikeInventory(tx, ridden, actorUserId);
+        }
+      }
+    });
+
+    return this.bikesService.findOne(bikeId, ctx);
   }
 
   async issueBatteryToStation(

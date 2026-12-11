@@ -37,7 +37,7 @@ model User {
   fleetOwner          Owner?            @relation("FleetRiders", fields: [ownerId], references: [id])
   proprietorOwner     Owner?            @relation("OwnerPortalUser")
   nfcCards            NfcCard[]
-  assignedBikes       Bike[]
+  assignedBike        Bike?
   riderSwaps          SwapTransaction[] @relation("RiderSwap")
   swapsAsSwapper      SwapTransaction[] @relation("SwapperUser")
   reportedViolations  Violation[]       @relation("ViolationReporter")
@@ -245,7 +245,7 @@ model Bike {
   image            String?
   status           BikeStatus @default(available)
   ownerId          Int?
-  userId           Int?
+  userId           Int?     @unique // a rider is on at most one bike
   currentBatteryId  Int?     @unique
   createdAt        DateTime @default(now())
   updatedAt        DateTime @onCreate(now()) @onUpdate(now())

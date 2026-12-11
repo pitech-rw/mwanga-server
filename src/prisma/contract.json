@@ -4592,8 +4592,9 @@
               }
             },
             "relations": {
-              "assignedBikes": {
-                "cardinality": "1:N",
+              "assignedBike": {
+                "cardinality": "1:1",
+                "nullable": true,
                 "on": {
                   "localFields": [
                     "id"
@@ -6515,7 +6516,9 @@
                 },
                 {
                   "index": {
-                    "name": "Bike_userId_idx_a489d58a"
+                    "unique": [
+                      "userId"
+                    ]
                   },
                   "source": {
                     "columns": [
@@ -6562,14 +6565,6 @@
                   "name": "Bike_ownerId_idx_e2d0c1ef",
                   "prefix": "Bike_ownerId_idx",
                   "unique": false
-                },
-                {
-                  "columns": [
-                    "userId"
-                  ],
-                  "name": "Bike_userId_idx_a489d58a",
-                  "prefix": "Bike_userId_idx",
-                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -6591,6 +6586,11 @@
                 {
                   "columns": [
                     "serialNumber"
+                  ]
+                },
+                {
+                  "columns": [
+                    "userId"
                   ]
                 },
                 {
@@ -9831,7 +9831,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "a05f427ecc296a79bf5c76f5ec0fab263f1f4fc60abd3eaa64b23f03d7479168"
+    "storageHash": "47fa4af515d421494d89cc21f03af5fff84f0cddeaf88120383f2b840d1e0645"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

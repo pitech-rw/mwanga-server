@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'a05f427ecc296a79bf5c76f5ec0fab263f1f4fc60abd3eaa64b23f03d7479168'>;
+  StorageHashBase<'47fa4af515d421494d89cc21f03af5fff84f0cddeaf88120383f2b840d1e0645'>;
 export type ExecutionHash =
   ExecutionHashBase<'9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5'>;
 export type ProfileHash =
@@ -984,7 +984,7 @@ export namespace Models {
     type: FieldOutputTypes['public']['User']['type'];
     updatedAt: FieldOutputTypes['public']['User']['updatedAt'];
     username: FieldOutputTypes['public']['User']['username'];
-    assignedBikes: public_Bike[];
+    assignedBike: public_Bike | null;
     assignedStation: public_Station | null;
     damagedIncidents: public_Incident[];
     dismissedIncidents: public_Incident[];
@@ -1006,7 +1006,7 @@ export namespace Models {
     role: public_Role;
     swapsAsSwapper: public_SwapTransaction[];
     readonly [RelationKeys]?:
-      | 'assignedBikes'
+      | 'assignedBike'
       | 'assignedStation'
       | 'damagedIncidents'
       | 'dismissedIncidents'
@@ -1908,6 +1908,7 @@ type ContractBase = Omit<
                 { readonly columns: readonly ['plateNumber'] },
                 { readonly columns: readonly ['chassisNumber'] },
                 { readonly columns: readonly ['serialNumber'] },
+                { readonly columns: readonly ['userId'] },
                 { readonly columns: readonly ['currentBatteryId'] },
               ];
               indexes: readonly [
@@ -1915,12 +1916,6 @@ type ContractBase = Omit<
                   readonly name: 'Bike_ownerId_idx_e2d0c1ef';
                   readonly prefix: 'Bike_ownerId_idx';
                   readonly columns: readonly ['ownerId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'Bike_userId_idx_a489d58a';
-                  readonly prefix: 'Bike_userId_idx';
-                  readonly columns: readonly ['userId'];
                   readonly unique: false;
                 },
               ];
@@ -7037,9 +7032,10 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
-              readonly assignedBikes: {
+              readonly assignedBike: {
                 readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Bike' };
-                readonly cardinality: '1:N';
+                readonly cardinality: '1:1';
+                readonly nullable: true;
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['userId'];

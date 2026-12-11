@@ -237,6 +237,21 @@ export class BikesService {
           await assertBikeMayReturnToWarehouse(tx, existing);
         }
 
+        // A rider is on one bike at a time (Bike.userId is unique): re-assigning moves them,
+        // releasing their previous bike back to its owner first.
+        if (nextUserId != null && nextUserId !== existing.userId) {
+          const previous = await tx.orm.public.Bike.where({ userId: nextUserId }).first();
+          if (previous && previous.id !== id) {
+            const released = await tx.orm.public.Bike.where({ id: previous.id }).update({
+              userId: null,
+              status: bikeStatusForAssignment({ ownerId: previous.ownerId, userId: null }),
+            });
+            if (released) {
+              await syncBikeInventory(tx, released);
+            }
+          }
+        }
+
         const updated = await tx.orm.public.Bike.where({ id }).update(
             withoutUndefined({
               plateNumber: data.plateNumber,

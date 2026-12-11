@@ -5,10 +5,7 @@ import { SwapsCodes } from '../errors/codes.js';
 
 /** Rider or fleet proprietor (owner type) performing a swap. */
 export async function requireSwapOperator(prisma: PrismaService, userId: number) {
-  const user = await prisma.db.orm.public.User.where({ id: userId })
-    .include('nfcCards')
-    .include('proprietorOwner')
-    .first();
+  const user = await prisma.db.orm.public.User.where({ id: userId }).include('proprietorOwner').first();
 
   if (!user) {
     throw new NotFoundException(`User with id ${userId} not found`);

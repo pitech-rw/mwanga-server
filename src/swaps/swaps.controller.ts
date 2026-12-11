@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -33,11 +34,14 @@ import type { SwapReadView } from './swap-read-view.js';
 import type { SwapOperateView } from './swap-operate-view.js';
 import { AssignBatteryDto } from './assign-battery.dto.js';
 import { AssignmentService } from './assignment.service.js';
+import { NfcTapDto } from './nfc-tap.dto.js';
+import { SwapStartService, type NfcTapView } from './swap-start.service.js';
 import { CompleteSwapDto } from './complete-swap.dto.js';
 import { CreateSwapDto } from './create-swap.dto.js';
 import { UpdateSwapDto } from './update-swap.dto.js';
 import {
   AssignBatteryResponseDto,
+  NfcTapResponseDto,
   SwapBatteryPercentageResponseDto,
   SwapBatteryPercentageUploadDto,
 } from './swap-api.dto.js';
@@ -59,10 +63,37 @@ export class SwapsController {
   constructor(
     private readonly swapsService: SwapsService,
     private readonly assignmentService: AssignmentService,
+    private readonly swapStartService: SwapStartService,
   ) {}
 
   private readCtx(user: AuthenticatedUser): ReadScopeContext {
     return { user, isAdminBypass: user.adminBypass };
+  }
+
+  @Post('nfc-tap')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.swaps.operate)
+  @ApiOperation({
+    operationId: 'swapsNfcTap',
+    summary: 'Start the swap flow from a tapped NFC card',
+    description: [
+      "Step 1 of the operator workflow. Send the token read from the rider's NFC card.",
+      '',
+      'Resolves card → rider → bike → mounted pack and returns the same payload as **GET /batteries/serial/:serial** (battery, `station`, `bike`, `rider` with `riderWallet`) plus the tapped `card`.',
+      'Use `rider.id`, `bike.id`, `serialNumber` and `card.id` in **POST /swaps/assign**.',
+      '',
+      'The card must be active and assigned to an active rider (or linked owner) whose bike has a mounted pack.',
+    ].join('\n'),
+  })
+  @ApiOkResponse({ description: "Pack on the rider's bike, with rider, bike and tapped card", type: NfcTapResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'Business rule failure (`swaps.cardInactive`, `swaps.cardUnassigned`, `swaps.riderNoBike`, `swaps.bikeNoMountedPack`, `swaps.accountInactive`, `swaps.cannotOperateSwap`)',
+  })
+  @ApiNotFoundResponse({ description: 'No NFC card with this token' })
+  @ApiBody({ type: NfcTapDto })
+  nfcTap(@Body() nfcTapDto: NfcTapDto, @CurrentUser() user: AuthenticatedUser): Promise<NfcTapView> {
+    return this.swapStartService.lookupByNfcToken(nfcTapDto.nfcToken, user);
   }
 
   @Post('assign')
@@ -72,13 +103,13 @@ export class SwapsController {
     summary: 'Start a swap by assigning a battery at a station',
     description: [
       'Operator workflow:',
-      '1. `GET /batteries/serial/:serial` — incoming pack on bike.',
+      '1. `POST /swaps/nfc-tap` with the tapped card token (or `GET /batteries/serial/:serial`) — rider, bike, incoming pack and card.',
       '2. `GET /stations/:stationId/available-batteries` — pick outgoing serial.',
       '3. This endpoint — body includes operator-read `incomingSoc` (not BMS); returns provisional `assignment.feeQuote` (`fee` 0 until photo). Incoming must be ≤ `SWAP_MAX_INCOMING_SOC` (default 20).',
       '4. Physical install, then `POST /swaps/:id/battery-percentage` with photo and operator-read `outgoingSoc`.',
       '5. `POST /swaps/:id/complete/completed` (fee debited from the payer wallet — rider, or fleet wallet for owner accounts) — or `failed` / `cancelled`.',
       '',
-      'The signed-in swapper is always the operator and must be assigned to `stationId`. The rider wallet must cover the worst-case fee (outgoing pack at 100%) at assign time.',
+      "The signed-in swapper is always the operator and must be assigned to `stationId`. `cardId` is the tapped card and must be the rider's active card. The rider wallet must cover the worst-case fee (outgoing pack at 100%) at assign time.",
       '',
       'Fee is `max(0, outgoingValue − incomingValue)` using `SWAP_FULL_BATTERY_FEE`. Client must not send `fee`.',
     ].join('\n'),
@@ -89,7 +120,7 @@ export class SwapsController {
   })
   @ApiBadRequestResponse({
     description:
-      'Validation or business rule failure (e.g. incoming SOC too high, serial mismatch, `swaps.batteryNotAvailableAtStation`, `swaps.riderWalletMissing`, `swaps.swapFullBatteryFeeUnset`)',
+      'Validation or business rule failure (e.g. incoming SOC too high, serial mismatch, `swaps.cardUserMismatch`, `swaps.cardInactive`, `swaps.batteryNotAvailableAtStation`, `swaps.riderWalletMissing`, `swaps.swapFullBatteryFeeUnset`)',
   })
   @ApiBody({ type: AssignBatteryDto })
   assignBattery(@Body() assignBatteryDto: AssignBatteryDto, @CurrentUser() user: AuthenticatedUser) {

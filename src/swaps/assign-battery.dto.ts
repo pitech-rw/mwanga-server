@@ -24,6 +24,15 @@ export class AssignBatteryDto {
   @IsNumber()
   bikeId: number;
 
+  @ApiProperty({
+    description:
+      'Tapped NFC card: `card.id` from **POST /swaps/nfc-tap**. Must be an active card assigned to `userId`; recorded on the swap.',
+    example: 7,
+  })
+  @IsInt()
+  @Min(1)
+  cardId: number;
+
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()
   @IsString()
@@ -32,7 +41,7 @@ export class AssignBatteryDto {
 
   @ApiProperty({
     description:
-      'Scanned serial of the pack on the bike. Confirm with **GET /batteries/serial/:serial**; must match the bike’s current battery.',
+      'Serial of the pack on the bike (`serialNumber` from **POST /swaps/nfc-tap** or **GET /batteries/serial/:serial**); must match the bike’s current battery.',
     example: 'BAT-1042',
     maxLength: 200,
   })

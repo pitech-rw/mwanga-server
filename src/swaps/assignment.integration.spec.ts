@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { ForbiddenException, HttpException } from '@nestjs/common';
+import { ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { getSwapFullBatteryFee } from '../config/swap-fee.config.js';
@@ -11,6 +11,7 @@ import { ensureReceiptSequence, ensureSystemLedgerAccounts } from '../ledger/sys
 import { PrismaService } from '../prisma.service.js';
 import type { UploadsService } from '../uploads/uploads.service.js';
 import { AssignmentService } from './assignment.service.js';
+import { SwapStartService } from './swap-start.service.js';
 
 const errorCode = (error: unknown) =>
   ((error as HttpException).getResponse() as { code?: string }).code;
@@ -24,6 +25,7 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
     replaceStoredImageUrl: () => undefined,
   } as unknown as UploadsService;
   const service = new AssignmentService(prisma, ledger, uploads);
+  const swapStart = new SwapStartService(prisma);
   const ref = `a${Date.now()}`;
   let seq = 0;
   const uniq = (label: string) => `${ref}-${label}-${++seq}`;
@@ -83,7 +85,7 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
       balance: '0.00',
       currency: DEFAULT_CURRENCY,
     });
-    await db.orm.public.NfcCard.create({
+    const card = await db.orm.public.NfcCard.create({
       token: n,
       serialNumber: n,
       type: 'x',
@@ -135,11 +137,24 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
       userId: rider.id,
       stationId: station.id,
       bikeId: bike.id,
+      cardId: card.id,
       incomingBatterySerialNumber: oldPack.serialNumber,
       outgoingBatterySerialNumber: newPack.serialNumber,
       incomingSoc,
     });
-    return { owner, station, swapper, rider, riderWallet, oldPack, newPack, bike, actor: actorOf(swapper, station.id), dto };
+    return {
+      owner,
+      station,
+      swapper,
+      rider,
+      riderWallet,
+      card,
+      oldPack,
+      newPack,
+      bike,
+      actor: actorOf(swapper, station.id),
+      dto,
+    };
   }
 
   const walletBalance = async (id: number) => toCents((await db.orm.public.Wallet.first({ id }))!.balance);
@@ -152,6 +167,7 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
 
     const assigned = await service.assignBattery(s.dto(10), s.actor);
     const swapId = assigned.assignment.swapId;
+    expect(assigned.assignment.cardId).toBe(s.card.id);
     expect(assigned.assignment.feeQuote.fee).toBe(0);
     expect(await walletBalance(s.riderWallet.id)).toBe(10000); // nothing debited at assign
 
@@ -160,6 +176,7 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
     expect(photo.feeQuote.fee).toBe(expectedFee);
 
     const row = await db.orm.public.SwapTransaction.first({ id: swapId });
+    expect(row!.cardId).toBe(s.card.id);
     expect(Number(row!.fullBatteryFee)).toBe(rate());
     expect([row!.incomingSoc, row!.outgoingSoc]).toEqual([10, 90]);
 
@@ -306,5 +323,89 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
     await expect(service.refundSwap(assignment.swapId, s.actor)).rejects.toSatisfy(
       (e) => errorCode(e) === 'swaps.notRefundable',
     );
+  });
+  it("assign rejects a card that is not the rider's, or is inactive", async () => {
+    const s = await scenario(100);
+    const other = await scenario(0);
+    await expect(service.assignBattery({ ...s.dto(10), cardId: other.card.id }, s.actor)).rejects.toSatisfy(
+      (e) => errorCode(e) === 'swaps.cardUserMismatch',
+    );
+
+    await db.orm.public.NfcCard.where({ id: s.card.id }).update({ status: 'blocked' });
+    await expect(service.assignBattery(s.dto(10), s.actor)).rejects.toSatisfy(
+      (e) => errorCode(e) === 'swaps.cardInactive',
+    );
+    expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('available');
+  });
+
+  describe('nfc tap', () => {
+    it('resolves the tapped card to rider, bike and mounted pack, ready for assign', async () => {
+      const s = await scenario(100);
+      const view = await swapStart.lookupByNfcToken(` ${s.card.token} `, s.actor);
+
+      expect(view.id).toBe(s.oldPack.id);
+      expect(view.serialNumber).toBe(s.oldPack.serialNumber);
+      expect(view.bike?.id).toBe(s.bike.id);
+      expect(view.rider?.id).toBe(s.rider.id);
+      expect(view.rider?.riderWallet?.id).toBe(s.riderWallet.id);
+      expect(view.card).toEqual({ id: s.card.id, serialNumber: s.card.serialNumber, type: s.card.type, status: 'active' });
+
+      const { assignment } = await service.assignBattery(
+        {
+          userId: view.rider!.id,
+          stationId: s.station.id,
+          bikeId: view.bike!.id,
+          cardId: view.card.id,
+          incomingBatterySerialNumber: view.serialNumber,
+          outgoingBatterySerialNumber: s.newPack.serialNumber,
+          incomingSoc: 10,
+        },
+        s.actor,
+      );
+      expect(assignment.cardId).toBe(s.card.id);
+    });
+
+    it('404s on an unknown token', async () => {
+      const s = await scenario(0);
+      await expect(swapStart.lookupByNfcToken(uniq('nope'), s.actor)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects an inactive or unassigned card', async () => {
+      const s = await scenario(0);
+      await db.orm.public.NfcCard.where({ id: s.card.id }).update({ status: 'blocked' });
+      await expect(swapStart.lookupByNfcToken(s.card.token, s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.cardInactive',
+      );
+
+      const loose = await db.orm.public.NfcCard.create({
+        token: uniq('loose'),
+        serialNumber: uniq('loose'),
+        type: 'x',
+        status: 'active',
+      });
+      await expect(swapStart.lookupByNfcToken(loose.token, s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.cardUnassigned',
+      );
+    });
+
+    it('rejects a bike without a pack, or a rider without a bike', async () => {
+      const s = await scenario(0);
+      await db.orm.public.Bike.where({ id: s.bike.id }).update({ currentBatteryId: null });
+      await expect(swapStart.lookupByNfcToken(s.card.token, s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.bikeNoMountedPack',
+      );
+
+      await db.orm.public.Bike.where({ id: s.bike.id }).update({ userId: null });
+      await expect(swapStart.lookupByNfcToken(s.card.token, s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.riderNoBike',
+      );
+    });
+
+    it('is forbidden for a swapper without a station', async () => {
+      const s = await scenario(0);
+      await expect(swapStart.lookupByNfcToken(s.card.token, actorOf(s.swapper, null))).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
   });
 });

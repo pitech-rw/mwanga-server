@@ -117,10 +117,6 @@
             "codecId": "pg/text@1",
             "members": [
               {
-                "name": "offline",
-                "value": "offline"
-              },
-              {
                 "name": "available",
                 "value": "available"
               },
@@ -135,6 +131,18 @@
               {
                 "name": "faulty",
                 "value": "faulty"
+              },
+              {
+                "name": "grounded",
+                "value": "grounded"
+              },
+              {
+                "name": "maintenance",
+                "value": "maintenance"
+              },
+              {
+                "name": "retired",
+                "value": "retired"
               }
             ]
           },
@@ -4584,8 +4592,9 @@
               }
             },
             "relations": {
-              "assignedBikes": {
-                "cardinality": "1:N",
+              "assignedBike": {
+                "cardinality": "1:1",
+                "nullable": true,
                 "on": {
                   "localFields": [
                     "id"
@@ -6081,8 +6090,8 @@
             "Battery": {
               "checks": [
                 {
-                  "expression": "\"status\" IN ('offline', 'available', 'charging', 'in_use', 'faulty')",
-                  "name": "Battery_status_check_d1516b84",
+                  "expression": "\"status\" IN ('available', 'charging', 'in_use', 'faulty', 'grounded', 'maintenance', 'retired')",
+                  "name": "Battery_status_check_eb142d50",
                   "prefix": "Battery_status_check"
                 }
               ],
@@ -6507,7 +6516,9 @@
                 },
                 {
                   "index": {
-                    "name": "Bike_userId_idx_a489d58a"
+                    "unique": [
+                      "userId"
+                    ]
                   },
                   "source": {
                     "columns": [
@@ -6554,14 +6565,6 @@
                   "name": "Bike_ownerId_idx_e2d0c1ef",
                   "prefix": "Bike_ownerId_idx",
                   "unique": false
-                },
-                {
-                  "columns": [
-                    "userId"
-                  ],
-                  "name": "Bike_userId_idx_a489d58a",
-                  "prefix": "Bike_userId_idx",
-                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -6583,6 +6586,11 @@
                 {
                   "columns": [
                     "serialNumber"
+                  ]
+                },
+                {
+                  "columns": [
+                    "userId"
                   ]
                 },
                 {
@@ -9661,11 +9669,13 @@
             "BatteryStatus": {
               "kind": "valueSet",
               "values": [
-                "offline",
                 "available",
                 "charging",
                 "in_use",
-                "faulty"
+                "faulty",
+                "grounded",
+                "maintenance",
+                "retired"
               ]
             },
             "BikeStatus": {
@@ -9821,7 +9831,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7fb6e28f9ae842da4a09a936a7dc9f48004ca032ff5e8b24be00d462e35a485b"
+    "storageHash": "47fa4af515d421494d89cc21f03af5fff84f0cddeaf88120383f2b840d1e0645"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

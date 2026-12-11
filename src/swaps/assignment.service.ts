@@ -238,15 +238,16 @@ export class AssignmentService {
         fullBatteryFee: asNumeric(fullBatteryFee),
         incomingSoc: dto.incomingSoc,
         walletBalanceAfter: asNumeric(payerWallet.balance),
-        notes: dto.notes ?? 'Battery assigned by system',
+        notes: dto.notes ?? 'Manual assignment',
         batteryPercentagePhotoUrl: '',
         ...statusTimestampsForTransition('assigned', assignedAt),
       });
 
       await recordBatteryReading(tx, created.id, bike.currentBatteryId, 'in', dto.incomingSoc);
 
+      // Reserved for this rider: `in_use` means it's assigned keeps it off the shelf until the swap completes or is cancelled.
       await tx.orm.public.Battery.where({ id: shelfPack.id }).update({
-        status: 'offline',
+        status: 'in_use',
         stationId: dto.stationId,
       });
 

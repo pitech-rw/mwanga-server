@@ -75,7 +75,7 @@ export const BatteriesCodes = {
   warehouseBikeInstall: 'batteries.warehouseBikeInstall',
   stationRequiresInventory: 'batteries.stationRequiresInventory',
   bikeViaSwapOnly: 'batteries.bikeViaSwapOnly',
-  offlineCannotAssign: 'batteries.offlineCannotAssign',
+  notAssignable: 'batteries.notAssignable',
   chargingRequiresStation: 'batteries.chargingRequiresStation',
   inUseRequiresBike: 'batteries.inUseRequiresBike',
 } as const;

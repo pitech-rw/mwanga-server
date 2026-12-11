@@ -19,7 +19,7 @@ import {
 import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import { CreateBikeDto } from './create-bike.dto.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import { BIKE_STATUS_DEFAULT } from './bike-status.js';
+import { bikeStatusForAssignment } from './bike-status.js';
 import { UpdateBikeDto } from './update-bike.dto.js';
 
 type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
@@ -163,7 +163,7 @@ export class BikesService {
             serialNumber: data.serialNumber,
             model: data.model,
             image: data.image,
-            status: data.status ?? BIKE_STATUS_DEFAULT,
+            status: bikeStatusForAssignment({ ownerId: data.ownerId, userId: data.userId }),
             ownerId: data.ownerId ?? null,
             userId: data.userId,
             currentBatteryId: data.currentBatteryId,
@@ -224,6 +224,10 @@ export class BikesService {
       userId: nextUserId,
       currentBatteryId: nextBatteryId,
     };
+    // Owner/rider changes drive the status; otherwise an explicit status edit is kept.
+    const assignmentChanged = nextOwnerId !== existing.ownerId || nextUserId !== existing.userId;
+    const nextStatus = assignmentChanged ? bikeStatusForAssignment(nextShape) : data.status;
+
     const returningToWarehouse =
       bikeBelongsInInventory(nextShape) && !bikeBelongsInInventory(existing);
 
@@ -233,6 +237,21 @@ export class BikesService {
           await assertBikeMayReturnToWarehouse(tx, existing);
         }
 
+        // A rider is on one bike at a time (Bike.userId is unique): re-assigning moves them,
+        // releasing their previous bike back to its owner first.
+        if (nextUserId != null && nextUserId !== existing.userId) {
+          const previous = await tx.orm.public.Bike.where({ userId: nextUserId }).first();
+          if (previous && previous.id !== id) {
+            const released = await tx.orm.public.Bike.where({ id: previous.id }).update({
+              userId: null,
+              status: bikeStatusForAssignment({ ownerId: previous.ownerId, userId: null }),
+            });
+            if (released) {
+              await syncBikeInventory(tx, released);
+            }
+          }
+        }
+
         const updated = await tx.orm.public.Bike.where({ id }).update(
             withoutUndefined({
               plateNumber: data.plateNumber,
@@ -240,7 +259,7 @@ export class BikesService {
               serialNumber: data.serialNumber,
               model: data.model,
               image: data.image,
-              status: data.status,
+              status: nextStatus,
               ownerId: data.ownerId === undefined ? undefined : data.ownerId,
               userId: data.userId === undefined ? undefined : data.userId,
               currentBatteryId: data.currentBatteryId,

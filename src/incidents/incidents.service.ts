@@ -1,5 +1,4 @@
 import { batteryStatusAtStation } from '../batteries/battery-status.js';
-import { isOpenSwapStatus } from '../swaps/swap-state-machine.js';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
 import { IncidentsCodes } from '../errors/codes.js';
@@ -211,7 +210,7 @@ export class IncidentsService {
 
         // Quarantine: a pack under review must not be issuable from the shelf.
         if (battery.status === 'available' || battery.status === 'charging') {
-          await tx.orm.public.Battery.where({ id: battery.id }).update({ status: 'offline' });
+          await tx.orm.public.Battery.where({ id: battery.id }).update({ status: 'faulty' });
         }
 
         const messages = await this.messageQuery()
@@ -371,15 +370,13 @@ export class IncidentsService {
         dismissedById: ctx.user.sub,
       });
 
-      // Release the quarantine — unless the pack is reserved for an open swap (also `offline`).
+      // Release the quarantine: a pack still faulty at its station goes back to the shelf
+      // (packs marked damaged were already moved to the warehouse, so stationId is null).
       const pack = await tx.orm.public.Battery.first({ id: incident.batteryId });
-      if (pack && pack.status === 'offline' && pack.stationId != null) {
-        const reservations = await tx.orm.public.SwapTransaction.where({ newBatteryId: pack.id }).all();
-        if (!reservations.some((swap) => isOpenSwapStatus(swap.status))) {
-          await tx.orm.public.Battery.where({ id: pack.id }).update({
-            status: batteryStatusAtStation(pack.soc),
-          });
-        }
+      if (pack && pack.status === 'faulty' && pack.stationId != null) {
+        await tx.orm.public.Battery.where({ id: pack.id }).update({
+          status: batteryStatusAtStation(pack.soc),
+        });
       }
 
       await tx.orm.public.IncidentMessage.create({

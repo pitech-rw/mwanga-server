@@ -80,9 +80,13 @@ export class BatteriesController {
     return this.batteriesService.findOne(id, this.readCtx(user));
   }
 
+  /** Batteries normally enter through warehouse inventory (`POST /inventory/receive/battery`); direct create is an admin escape hatch. */
   @Post()
-  @RequirePermissions(PERMISSIONS.batteries.write)
-  @ApiOperation({ summary: 'Create a battery' })
+  @RequirePermissions(PERMISSIONS.system.admin)
+  @ApiOperation({
+    summary: 'Create a battery (admin only)',
+    description: 'Admins only. Everyone else receives batteries via POST /inventory/receive/battery.',
+  })
   @ApiCreatedResponse({ description: 'Created battery' })
   create(@Body() createBatteryDto: CreateBatteryDto): Promise<BatteryReadView> {
     return this.batteriesService.create(createBatteryDto);

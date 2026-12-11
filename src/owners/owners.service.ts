@@ -1,3 +1,4 @@
+import { bikeStatusForAssignment } from '../bikes/bike-status.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { apiBadRequest } from '../errors/api-error.js';
@@ -98,7 +99,7 @@ export class OwnersService {
               chassisNumber: bike.chassisNumber,
               serialNumber: bike.serialNumber,
               model: bike.model,
-              status: 'reserved',
+              status: bikeStatusForAssignment({ ownerId: owner.id, userId: null }),
               ownerId: owner.id,
             });
           }

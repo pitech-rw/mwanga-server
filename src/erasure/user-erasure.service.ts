@@ -1,3 +1,4 @@
+import { bikeStatusForAssignment } from '../bikes/bike-status.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
 import { ErasureCodes } from '../errors/codes.js';
@@ -158,7 +159,10 @@ export class UserErasureService {
 
       const bikes = await tx.orm.public.Bike.where({ userId }).all();
       for (const bike of bikes) {
-        await tx.orm.public.Bike.where({ id: bike.id }).update({ userId: null });
+        await tx.orm.public.Bike.where({ id: bike.id }).update({
+          userId: null,
+          status: bikeStatusForAssignment({ ownerId: bike.ownerId, userId: null }),
+        });
       }
 
       const cards = await tx.orm.public.NfcCard.where({ userId }).all();

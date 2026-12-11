@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
 import { BATTERY_STATUS_IN_STOCK } from '../batteries/battery-status.js';
-import { BIKE_STATUS_DEFAULT } from '../bikes/bike-status.js';
+import { bikeStatusForAssignment } from '../bikes/bike-status.js';
 import { assertActiveWarehouse } from '../warehouses/default-warehouse.js';
 import { BatteriesCodes, BikesCodes, InventoryCodes } from '../errors/codes.js';
 import { assertRiderBelongsToOwner } from '../fleet/fleet-rules.js';
@@ -105,7 +105,7 @@ export class InventoryService {
           serialNumber: data.serialNumber,
           model: data.model,
           image: data.image,
-          status: data.status ?? BIKE_STATUS_DEFAULT,
+          status: bikeStatusForAssignment({ ownerId: null, userId: null }),
           ownerId: null,
           userId: null,
           currentBatteryId: null,

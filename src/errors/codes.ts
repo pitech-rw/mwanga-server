@@ -98,7 +98,12 @@ export const SwapsCodes = {
   invalidInput: 'swaps.invalidInput',
   userNotOnBike: 'swaps.userNotOnBike',
   bikeNoFleetOwner: 'swaps.bikeNoFleetOwner',
-  riderNoCard: 'swaps.riderNoCard',
+  nfcTokenRequired: 'swaps.nfcTokenRequired',
+  cardInactive: 'swaps.cardInactive',
+  cardExpired: 'swaps.cardExpired',
+  cardUnassigned: 'swaps.cardUnassigned',
+  cardUserMismatch: 'swaps.cardUserMismatch',
+  riderNoBike: 'swaps.riderNoBike',
   noBatteryAtStation: 'swaps.noBatteryAtStation',
   outgoingSerialRequired: 'swaps.outgoingSerialRequired',
   batteryNotAvailableAtStation: 'swaps.batteryNotAvailableAtStation',
@@ -253,6 +258,8 @@ export const AgentsCodes = {
 
 export const CardsCodes = {
   duplicateCard: 'cards.duplicateCard',
+  cardNotLinked: 'cards.cardNotLinked',
+  expiryInPast: 'cards.expiryInPast',
 } as const;
 
 export const RolesCodes = {

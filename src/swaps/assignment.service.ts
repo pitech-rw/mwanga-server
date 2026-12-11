@@ -13,6 +13,7 @@ import { asNumeric } from '../prisma/errors.js';
 import type { SwapStatus, SwapTransaction } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { batteryStatusAtStation } from '../batteries/battery-status.js';
+import { assertCardUsable } from '../cards/card-usability.js';
 import { AssignBatteryDto } from './assign-battery.dto.js';
 import { recordBatteryReading } from './record-battery-reading.js';
 import { assertRiderBelongsToOwner } from '../fleet/fleet-rules.js';
@@ -175,10 +176,14 @@ export class AssignmentService {
       await assertRiderBelongsToOwner(this.prisma, rider.id, bike.ownerId);
     }
 
-    const activeCard = rider.nfcCards.find((card) => card.status === 'active');
-    if (!activeCard) {
-      apiBadRequest(SwapsCodes.riderNoCard);
+    const card = await this.prisma.db.orm.public.NfcCard.first({ id: dto.cardId });
+    if (!card) {
+      throw new NotFoundException(`NFC card with id ${dto.cardId} not found`);
     }
+    if (card.userId !== rider.id) {
+      apiBadRequest(SwapsCodes.cardUserMismatch);
+    }
+    assertCardUsable(card);
 
     const maxIncomingSoc = getSwapMaxIncomingSoc();
     if (dto.incomingSoc > maxIncomingSoc) {
@@ -228,7 +233,7 @@ export class AssignmentService {
         userId: rider.id,
         bikeId: bike.id,
         stationId: station.id,
-        cardId: activeCard.id,
+        cardId: card.id,
         swapperId,
         oldBatteryId: bike.currentBatteryId,
         newBatteryId: shelfPack.id,
@@ -275,7 +280,7 @@ export class AssignmentService {
         soc: availableBattery.soc,
         soh: availableBattery.soh,
         stationCode: station.code,
-        cardId: activeCard.id,
+        cardId: card.id,
         feeQuote: {
           ...feeQuoteAtAssign,
           currency: walletCurrency,

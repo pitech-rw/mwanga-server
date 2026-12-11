@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { BatteryReadDto } from '../batteries/battery-api.dto.js';
 
 /**
  * SOC-based fee quote (env `SWAP_FULL_BATTERY_FEE`). Operator-entered SOC — not BMS.
@@ -170,4 +171,27 @@ export class SwapBatteryPercentageResponseDto {
     description: 'Final fee quote (`feeFinalized` true)',
   })
   feeQuote!: SwapFeeQuoteDto;
+}
+
+export class NfcTapCardDto {
+  @ApiProperty()
+  id!: number;
+
+  @ApiProperty()
+  serialNumber!: string;
+
+  @ApiProperty()
+  type!: string;
+
+  @ApiProperty({ enum: ['active', 'blocked'], example: 'active' })
+  status!: string;
+
+  @ApiProperty({ nullable: true, description: 'Card stops working for swaps at this time; `null` = never expires' })
+  expiresAt!: Date | null;
+}
+
+/** **POST /swaps/nfc-tap**: same shape as **GET /batteries/serial/:serial** for the pack on the rider's bike, plus the tapped card. */
+export class NfcTapResponseDto extends BatteryReadDto {
+  @ApiProperty({ type: NfcTapCardDto, description: 'Tapped card; send `card.id` as `cardId` to **POST /swaps/assign**' })
+  card!: NfcTapCardDto;
 }

@@ -20,6 +20,7 @@ import type { SafeUser, UserType } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { assertUserActiveForAssignment } from './assert-user-active.js';
 import { CreateUserDto } from './create-user.dto.js';
+import type { RegisterRiderDto } from './register-rider.dto.js';
 import { resolveSwapperStationId } from './swapper-station-assignment.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateUserDto } from './update-user.dto.js';
@@ -53,10 +54,12 @@ export class UsersService {
         .orderBy((user) => user.createdAt.desc())
         .all();
 
-      const riderRows = riders.map((user) => ({
-        ...presentSafeUser(user),
-        directoryKind: 'rider' as const,
-      }));
+      const riderRows = riders
+        .filter((user) => user.riderWallet != null)
+        .map((user) => ({
+          ...presentSafeUser(user),
+          directoryKind: 'rider' as const,
+        }));
 
       const label = (row: Record<string, unknown>) => {
         const first = typeof row.firstName === 'string' ? row.firstName : '';
@@ -82,10 +85,13 @@ export class UsersService {
         .all(),
     ]);
 
-    const riderRows = riders.map((user) => ({
-      ...presentSafeUser(user),
-      directoryKind: 'rider' as const,
-    }));
+    // Only registered riders (wallet opened via POST /users/riders) belong in the directory.
+    const riderRows = riders
+      .filter((user) => user.riderWallet != null)
+      .map((user) => ({
+        ...presentSafeUser(user),
+        directoryKind: 'rider' as const,
+      }));
 
     const ownerRows = owners.map((owner) => ({
       directoryKind: 'owner' as const,
@@ -115,7 +121,7 @@ export class UsersService {
 
   async findAll(
     ctx: ReadScopeContext,
-    filters?: { type?: UserType; activeOnly?: boolean },
+    filters?: { type?: UserType; activeOnly?: boolean; registered?: boolean },
   ): Promise<SafeUser[]> {
     if (ctx.user.type === 'owner' && !isUnrestrictedRead(ctx)) {
       const fleetOwnerId = await resolveFleetOwnerId(
@@ -140,7 +146,7 @@ export class UsersService {
           ? [presentSafeUser(proprietor)]
           : [];
       const list = [...proprietorRow, ...users.map((u) => presentSafeUser(u))];
-      return list;
+      return this.filterRiderRegistration(list, filters?.registered);
     }
 
     if (!isUnrestrictedRead(ctx)) {
@@ -164,7 +170,27 @@ export class UsersService {
     }
     const base = this.userQuery().where(where);
     const users = await base.orderBy((user) => user.createdAt.desc()).all();
-    return users.map((user) => presentSafeUser(user));
+    return this.filterRiderRegistration(
+      users.map((user) => presentSafeUser(user)),
+      filters?.registered,
+    );
+  }
+
+  /** A rider is registered once POST /users/riders has opened their wallet. Non-riders pass through. */
+  private async filterRiderRegistration(
+    users: SafeUser[],
+    registered: boolean | undefined,
+  ): Promise<SafeUser[]> {
+    if (registered === undefined || !users.some((user) => user.type === 'rider')) {
+      return users;
+    }
+    const wallets = await this.prisma.db.orm.public.Wallet.all();
+    const withWallet = new Set(
+      wallets.map((wallet) => wallet.userId).filter((id): id is number => id != null),
+    );
+    return users.filter(
+      (user) => user.type !== 'rider' || withWallet.has(user.id) === registered,
+    );
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<SafeUser> {
@@ -216,82 +242,9 @@ export class UsersService {
     }
 
     try {
-      if (data.type === 'owner') {
-        const user = await this.prisma.db.transaction(async (tx) => {
-          const created = await tx.orm.public.User.include('role')
-            .include('assignedStation')
-            .include('fleetOwner')
-            .create({
-              username: data.username,
-              firstName: data.firstName,
-              lastName: data.lastName,
-              email: data.email.trim().toLowerCase(),
-              phone: data.phone,
-              address: data.address,
-              image: data.image,
-              nationalId: data.nationalId,
-              type: 'owner',
-              roleId,
-              isActive: data.isActive ?? true,
-              passwordHash,
-              stationId: stationId ?? null,
-            });
-
-          const displayName = [data.firstName, data.lastName].filter(Boolean).join(' ').trim();
-          const owner = await tx.orm.public.Owner.create({
-            name: displayName || data.username,
-            email: data.email.trim().toLowerCase(),
-            phone: data.phone,
-            status: 'active',
-            userId: created.id,
-          });
-
-          await tx.orm.public.Wallet.create({
-            ownerId: owner.id,
-            balance: asNumeric(0),
-            currency: DEFAULT_CURRENCY,
-          });
-
-          return created;
-        });
-
-        return presentSafeUser(user);
-      }
-
-      if (data.type === 'rider') {
-        const user = await this.prisma.db.transaction(async (tx) => {
-          const created = await tx.orm.public.User.include('role')
-            .include('assignedStation')
-            .include('fleetOwner')
-            .create({
-              username: data.username,
-              firstName: data.firstName,
-              lastName: data.lastName,
-              email: data.email.trim().toLowerCase(),
-              phone: data.phone,
-              address: data.address,
-              image: data.image,
-              nationalId: data.nationalId,
-              type: 'rider',
-              roleId,
-              ownerId: data.ownerId,
-              isActive: data.isActive ?? true,
-              passwordHash,
-              stationId: stationId ?? null,
-            });
-
-          await tx.orm.public.Wallet.create({
-            userId: created.id,
-            balance: asNumeric(0),
-            currency: DEFAULT_CURRENCY,
-          });
-
-          return created;
-        });
-
-        return presentSafeUser(user);
-      }
-
+      // Owner accounts are only sign-in users here: the Owner record and fleet wallet are created
+      // when the account is registered through POST /owners.
+      // Riders get their wallet when registered through POST /users/riders, not on account creation.
       const user = await this.userQuery().create({
         username: data.username,
         firstName: data.firstName,
@@ -316,6 +269,51 @@ export class UsersService {
 
       throw error;
     }
+  }
+
+  /**
+   * Registers an existing rider account (the counterpart of POST /owners for riders):
+   * links the fleet owner and opens the rider's personal wallet in one transaction.
+   */
+  async registerRider(data: RegisterRiderDto): Promise<SafeUser> {
+    const user = await this.prisma.db.orm.public.User.first({ id: data.userId });
+    if (!user || user.erasedAt != null) {
+      apiBadRequest(UsersCodes.userNotFound, { params: { userId: data.userId } });
+    }
+    if (user.type !== 'rider') {
+      apiBadRequest(UsersCodes.mustBeRider);
+    }
+    await assertUserActiveForAssignment(this.prisma, data.userId);
+
+    const owner = await this.prisma.db.orm.public.Owner.first({ id: data.ownerId });
+    if (!owner) {
+      apiBadRequest(UsersCodes.ownerNotFound, { params: { ownerId: data.ownerId } });
+    }
+
+    const updated = await this.prisma.db.transaction(async (tx) => {
+      if (await tx.orm.public.Wallet.first({ userId: data.userId })) {
+        apiBadRequest(UsersCodes.riderAlreadyRegistered);
+      }
+
+      const linked = await tx.orm.public.User.include('role')
+        .include('assignedStation')
+        .include('fleetOwner')
+        .where({ id: data.userId })
+        .update({ ownerId: data.ownerId });
+      if (!linked) {
+        throw new NotFoundException(`User with id ${data.userId} not found`);
+      }
+
+      await tx.orm.public.Wallet.create({
+        userId: data.userId,
+        balance: asNumeric(0),
+        currency: DEFAULT_CURRENCY,
+      });
+
+      return linked;
+    });
+
+    return presentSafeUser(updated);
   }
 
   async update(id: number, data: UpdateUserDto, ctx: ReadScopeContext): Promise<SafeUser> {
@@ -445,33 +443,7 @@ export class UsersService {
           throw new NotFoundException(`User with id ${id} not found`);
         }
 
-        // Changing type must not leave a rider/owner without the wallet the money flows need.
-        if (updated.type === 'rider' && !(await tx.orm.public.Wallet.first({ userId: id }))) {
-          await tx.orm.public.Wallet.create({
-            userId: id,
-            balance: asNumeric(0),
-            currency: DEFAULT_CURRENCY,
-          });
-        }
-        if (updated.type === 'owner') {
-          let owner = await tx.orm.public.Owner.first({ userId: id });
-          if (!owner) {
-            owner = await tx.orm.public.Owner.create({
-              name: [updated.firstName, updated.lastName].filter(Boolean).join(' ').trim() || updated.username,
-              email: updated.email,
-              phone: updated.phone,
-              status: 'active',
-              userId: id,
-            });
-          }
-          if (!(await tx.orm.public.Wallet.first({ ownerId: owner.id }))) {
-            await tx.orm.public.Wallet.create({
-              ownerId: owner.id,
-              balance: asNumeric(0),
-              currency: DEFAULT_CURRENCY,
-            });
-          }
-        }
+        // Wallets are opened by registration (POST /users/riders, POST /owners), never by an edit.
 
         return updated;
       });

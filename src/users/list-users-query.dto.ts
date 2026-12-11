@@ -23,4 +23,13 @@ export class ListUsersQueryDto {
   @Transform(({ value }) => parseQueryBoolean(value))
   @IsBoolean()
   activeOnly?: boolean;
+
+  /**
+   * Riders only: true keeps registered riders (wallet opened via POST /users/riders),
+   * false keeps riders still waiting for registration. Other user types are unaffected.
+   */
+  @IsOptional()
+  @Transform(({ value }) => parseQueryBoolean(value))
+  @IsBoolean()
+  registered?: boolean;
 }

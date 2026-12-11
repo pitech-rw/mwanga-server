@@ -8,7 +8,6 @@ import {
   MaxLength,
   MinLength,
   Min,
-  ValidateIf,
 } from 'class-validator';
 import { USER_TYPE_NAMES } from '../auth/permission-catalog.js';
 
@@ -70,8 +69,8 @@ export class CreateUserDto {
   @Min(1)
   stationId?: number;
 
-  /** Required when type is rider — fleet the operator belongs to */
-  @ValidateIf((dto) => dto.type === 'rider')
+  /** Optional fleet for a rider; usually set later when the rider is registered under Riders. */
+  @IsOptional()
   @IsInt()
   @Min(1)
   ownerId?: number;

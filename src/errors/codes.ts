@@ -41,6 +41,8 @@ export const UsersCodes = {
   reactivationRequiresPassword: 'users.reactivationRequiresPassword',
   inactiveCannotAssignOnCreate: 'users.inactiveCannotAssignOnCreate',
   inactiveMustReactivateFirst: 'users.inactiveMustReactivateFirst',
+  mustBeRider: 'users.mustBeRider',
+  riderAlreadyRegistered: 'users.riderAlreadyRegistered',
 } as const;
 
 export const OwnersCodes = {

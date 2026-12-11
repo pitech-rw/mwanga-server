@@ -27,6 +27,7 @@ import { RequirePermissions } from '../auth/require-permissions.decorator.js';
 import type { SafeUser, UserType } from '../prisma/types.js';
 import { CreateUserDto } from './create-user.dto.js';
 import { ListUsersQueryDto } from './list-users-query.dto.js';
+import { RegisterRiderDto } from './register-rider.dto.js';
 import { UpdateUserDto } from './update-user.dto.js';
 import { UsersService } from './users.service.js';
 
@@ -48,6 +49,14 @@ export class UsersController {
     return this.usersService.findRidersForAgent(this.readCtx(user));
   }
 
+  @Post('riders')
+  @RequirePermissions(PERMISSIONS.riders.write)
+  @ApiOperation({ summary: 'Register a rider account: link its fleet owner and open its wallet' })
+  @ApiCreatedResponse({ description: 'The registered rider user' })
+  registerRider(@Body() dto: RegisterRiderDto): Promise<SafeUser> {
+    return this.usersService.registerRider(dto);
+  }
+
   @Get()
   @RequirePermissions(PERMISSIONS.users.read)
   @ApiOperation({ summary: 'List users' })
@@ -63,6 +72,12 @@ export class UsersController {
     type: Boolean,
     description: 'When true, omit deactivated accounts (for assignment pickers)',
   })
+  @ApiQuery({
+    name: 'registered',
+    required: false,
+    type: Boolean,
+    description: 'Riders only: true = registered (has wallet), false = awaiting registration',
+  })
   @ApiOkResponse({ description: 'Users matching the filter, or all users when type is omitted' })
   findAll(
     @Query() query: ListUsersQueryDto,
@@ -71,6 +86,7 @@ export class UsersController {
     return this.usersService.findAll(this.readCtx(user), {
       type: query.type !== undefined ? (query.type as UserType) : undefined,
       activeOnly: query.activeOnly === true,
+      registered: query.registered,
     });
   }
 

@@ -13,6 +13,7 @@ import { asNumeric } from '../prisma/errors.js';
 import type { SwapStatus, SwapTransaction } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { batteryStatusAtStation } from '../batteries/battery-status.js';
+import { assertCardUsable } from '../cards/card-usability.js';
 import { AssignBatteryDto } from './assign-battery.dto.js';
 import { recordBatteryReading } from './record-battery-reading.js';
 import { assertRiderBelongsToOwner } from '../fleet/fleet-rules.js';
@@ -182,9 +183,7 @@ export class AssignmentService {
     if (card.userId !== rider.id) {
       apiBadRequest(SwapsCodes.cardUserMismatch);
     }
-    if (card.status !== 'active') {
-      apiBadRequest(SwapsCodes.cardInactive);
-    }
+    assertCardUsable(card);
 
     const maxIncomingSoc = getSwapMaxIncomingSoc();
     if (dto.incomingSoc > maxIncomingSoc) {

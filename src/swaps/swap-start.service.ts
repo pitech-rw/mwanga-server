@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { buildBatterySerialReadQuery } from '../batteries/battery-read.query.js';
+import { assertCardUsable } from '../cards/card-usability.js';
 import { toBatteryReadView, type BatteryReadView } from '../batteries/battery-read-view.js';
 import { apiBadRequest } from '../errors/api-error.js';
 import { SwapsCodes } from '../errors/codes.js';
@@ -12,6 +13,7 @@ export type NfcTapCardView = {
   serialNumber: string;
   type: string;
   status: string;
+  expiresAt: Date | null;
 };
 
 /** Same payload as **GET /batteries/serial/:serial** for the pack on the rider's bike, plus the tapped card. */
@@ -23,7 +25,7 @@ export class SwapStartService {
 
   /**
    * Resolves a tapped NFC card to rider → bike → mounted pack, so the operator can start a swap.
-   * Card must be active and assigned to an active rider (or linked owner) who has a bike with a pack.
+   * Card must be active, unexpired and assigned to an active rider (or linked owner) who has a bike with a pack.
    */
   async lookupByNfcToken(token: string, actor: AuthenticatedUser): Promise<NfcTapView> {
     const normalized = token.trim();
@@ -39,9 +41,7 @@ export class SwapStartService {
     if (!card) {
       throw new NotFoundException('No NFC card found for this token');
     }
-    if (card.status !== 'active') {
-      apiBadRequest(SwapsCodes.cardInactive);
-    }
+    assertCardUsable(card);
     if (card.userId == null) {
       apiBadRequest(SwapsCodes.cardUnassigned);
     }
@@ -68,6 +68,7 @@ export class SwapStartService {
         serialNumber: card.serialNumber,
         type: card.type,
         status: card.status,
+        expiresAt: card.expiresAt,
       },
     };
   }

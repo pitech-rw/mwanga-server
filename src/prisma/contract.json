@@ -3161,6 +3161,16 @@
                   }
                 }
               },
+              "expiresAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -3251,6 +3261,9 @@
               "fields": {
                 "createdAt": {
                   "column": "createdAt"
+                },
+                "expiresAt": {
+                  "column": "expiresAt"
                 },
                 "id": {
                   "column": "id"
@@ -7996,6 +8009,14 @@
                     "precision": 3
                   }
                 },
+                "expiresAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -9831,7 +9852,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "47fa4af515d421494d89cc21f03af5fff84f0cddeaf88120383f2b840d1e0645"
+    "storageHash": "2cb9a63d1cca62f817c130db7ceff3c71e94214da3ba413a88dd16e05593dd36"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

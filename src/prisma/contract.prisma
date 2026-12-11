@@ -361,6 +361,7 @@ model NfcCard {
   type         String
   status       String   @default("active")
   userId       Int?
+  expiresAt    DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @onCreate(now()) @onUpdate(now())
 

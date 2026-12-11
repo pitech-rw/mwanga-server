@@ -348,7 +348,13 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
       expect(view.bike?.id).toBe(s.bike.id);
       expect(view.rider?.id).toBe(s.rider.id);
       expect(view.rider?.riderWallet?.id).toBe(s.riderWallet.id);
-      expect(view.card).toEqual({ id: s.card.id, serialNumber: s.card.serialNumber, type: s.card.type, status: 'active' });
+      expect(view.card).toEqual({
+        id: s.card.id,
+        serialNumber: s.card.serialNumber,
+        type: s.card.type,
+        status: 'active',
+        expiresAt: null,
+      });
 
       const { assignment } = await service.assignBattery(
         {
@@ -398,6 +404,21 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
       await db.orm.public.Bike.where({ id: s.bike.id }).update({ userId: null });
       await expect(swapStart.lookupByNfcToken(s.card.token, s.actor)).rejects.toSatisfy(
         (e) => errorCode(e) === 'swaps.riderNoBike',
+      );
+    });
+
+    it('rejects an expired card at tap and at assign; a future expiry still works', async () => {
+      const s = await scenario(100);
+      await db.orm.public.NfcCard.where({ id: s.card.id }).update({ expiresAt: new Date(Date.now() + 3_600_000) });
+      const view = await swapStart.lookupByNfcToken(s.card.token, s.actor);
+      expect(view.card.expiresAt).toBeInstanceOf(Date);
+
+      await db.orm.public.NfcCard.where({ id: s.card.id }).update({ expiresAt: new Date(Date.now() - 1000) });
+      await expect(swapStart.lookupByNfcToken(s.card.token, s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.cardExpired',
+      );
+      await expect(service.assignBattery(s.dto(10), s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.cardExpired',
       );
     });
 

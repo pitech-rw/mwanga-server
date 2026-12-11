@@ -183,8 +183,11 @@ export class NfcTapCardDto {
   @ApiProperty()
   type!: string;
 
-  @ApiProperty({ example: 'active' })
+  @ApiProperty({ enum: ['active', 'blocked'], example: 'active' })
   status!: string;
+
+  @ApiProperty({ nullable: true, description: 'Card stops working for swaps at this time; `null` = never expires' })
+  expiresAt!: Date | null;
 }
 
 /** **POST /swaps/nfc-tap**: same shape as **GET /batteries/serial/:serial** for the pack on the rider's bike, plus the tapped card. */

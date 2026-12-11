@@ -82,13 +82,13 @@ export class SwapsController {
       'Resolves card → rider → bike → mounted pack and returns the same payload as **GET /batteries/serial/:serial** (battery, `station`, `bike`, `rider` with `riderWallet`) plus the tapped `card`.',
       'Use `rider.id`, `bike.id`, `serialNumber` and `card.id` in **POST /swaps/assign**.',
       '',
-      'The card must be active and assigned to an active rider (or linked owner) whose bike has a mounted pack.',
+      'The card must be active, not expired, and assigned to an active rider (or linked owner) whose bike has a mounted pack.',
     ].join('\n'),
   })
   @ApiOkResponse({ description: "Pack on the rider's bike, with rider, bike and tapped card", type: NfcTapResponseDto })
   @ApiBadRequestResponse({
     description:
-      'Business rule failure (`swaps.cardInactive`, `swaps.cardUnassigned`, `swaps.riderNoBike`, `swaps.bikeNoMountedPack`, `swaps.accountInactive`, `swaps.cannotOperateSwap`)',
+      'Business rule failure (`swaps.cardInactive`, `swaps.cardExpired`, `swaps.cardUnassigned`, `swaps.riderNoBike`, `swaps.bikeNoMountedPack`, `swaps.accountInactive`, `swaps.cannotOperateSwap`)',
   })
   @ApiNotFoundResponse({ description: 'No NFC card with this token' })
   @ApiBody({ type: NfcTapDto })
@@ -120,7 +120,7 @@ export class SwapsController {
   })
   @ApiBadRequestResponse({
     description:
-      'Validation or business rule failure (e.g. incoming SOC too high, serial mismatch, `swaps.cardUserMismatch`, `swaps.cardInactive`, `swaps.batteryNotAvailableAtStation`, `swaps.riderWalletMissing`, `swaps.swapFullBatteryFeeUnset`)',
+      'Validation or business rule failure (e.g. incoming SOC too high, serial mismatch, `swaps.cardUserMismatch`, `swaps.cardInactive`, `swaps.cardExpired`, `swaps.batteryNotAvailableAtStation`, `swaps.riderWalletMissing`, `swaps.swapFullBatteryFeeUnset`)',
   })
   @ApiBody({ type: AssignBatteryDto })
   assignBattery(@Body() assignBatteryDto: AssignBatteryDto, @CurrentUser() user: AuthenticatedUser) {

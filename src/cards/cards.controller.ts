@@ -3,12 +3,14 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
   Post,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -23,6 +25,7 @@ import type { ReadScopeContext } from '../auth/read-scope.js';
 import { PERMISSIONS } from '../auth/permission-catalog.js';
 import { RequirePermissions } from '../auth/require-permissions.decorator.js';
 import type { NfcCard } from '../prisma/types.js';
+import type { CardReadView } from './card-read-view.js';
 import { CardsService } from './cards.service.js';
 import { CreateCardDto } from './create-card.dto.js';
 import { UpdateCardDto } from './update-card.dto.js';
@@ -75,6 +78,52 @@ export class CardsController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<NfcCard> {
     return this.cardsService.update(id, updateCardDto, this.readCtx(user));
+  }
+
+  @Post(':id/block')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.cards.write)
+  @ApiOperation({
+    operationId: 'cardsBlock',
+    summary: 'Block an NFC card',
+    description: 'Blocked cards are rejected by **POST /swaps/nfc-tap** and **POST /swaps/assign** (`swaps.cardInactive`). Blocking a blocked card is a no-op.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiOkResponse({ description: 'Card, now blocked' })
+  @ApiNotFoundResponse({ description: 'Card not found' })
+  block(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<CardReadView> {
+    return this.cardsService.setStatus(id, 'blocked', this.readCtx(user));
+  }
+
+  @Post(':id/unblock')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.cards.write)
+  @ApiOperation({
+    operationId: 'cardsUnblock',
+    summary: 'Unblock an NFC card',
+    description: 'Sets the card back to `active`. An expired card still fails swaps (`swaps.cardExpired`) until its `expiresAt` is moved or cleared.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiOkResponse({ description: 'Card, now active' })
+  @ApiNotFoundResponse({ description: 'Card not found' })
+  unblock(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<CardReadView> {
+    return this.cardsService.setStatus(id, 'active', this.readCtx(user));
+  }
+
+  @Post(':id/unlink')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.cards.write)
+  @ApiOperation({
+    operationId: 'cardsUnlink',
+    summary: 'Detach an NFC card from its user',
+    description: 'Clears `userId`; status and expiry are kept. The card cannot start a swap (`swaps.cardUnassigned`) until it is assigned again with **PATCH /cards/:id**. Past swaps keep their card.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiOkResponse({ description: 'Card, now unassigned' })
+  @ApiBadRequestResponse({ description: '`cards.cardNotLinked` when the card has no user' })
+  @ApiNotFoundResponse({ description: 'Card not found' })
+  unlink(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser): Promise<CardReadView> {
+    return this.cardsService.unlink(id, this.readCtx(user));
   }
 
   @Delete(':id')

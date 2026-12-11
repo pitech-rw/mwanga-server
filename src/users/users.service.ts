@@ -18,7 +18,7 @@ import { presentSafeUser } from '../erasure/present-safe-user.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { SafeUser, UserType } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
-import { assertMayManageAdminAccount } from './admin-account-guard.js';
+import { assertMayManageAdminAccount, assertNotChangingOwnType } from './admin-account-guard.js';
 import { assertUserActiveForAssignment } from './assert-user-active.js';
 import { CreateUserDto } from './create-user.dto.js';
 import type { RegisterRiderDto } from './register-rider.dto.js';
@@ -364,6 +364,7 @@ export class UsersService {
       throw new NotFoundException(`User with id ${id} not found`);
     }
     assertMayManageAdminAccount(ctx, existing.type === 'admin' || data.type === 'admin');
+    assertNotChangingOwnType(ctx, id, existing.type, data.type);
 
     let roleId: number | undefined;
     const nextType = (data.type ?? existing.type) as UserTypeName;

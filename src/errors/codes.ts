@@ -44,6 +44,7 @@ export const UsersCodes = {
   mustBeRider: 'users.mustBeRider',
   riderAlreadyRegistered: 'users.riderAlreadyRegistered',
   adminAccountRequiresAdmin: 'users.adminAccountRequiresAdmin',
+  cannotChangeOwnType: 'users.cannotChangeOwnType',
 } as const;
 
 export const OwnersCodes = {

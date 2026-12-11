@@ -16,3 +16,18 @@ export function assertMayManageAdminAccount(ctx: ReadScopeContext | undefined, t
     apiError(UsersCodes.adminAccountRequiresAdmin, { status: HttpStatus.FORBIDDEN });
   }
 }
+
+/**
+ * Nobody may change their own account type (e.g. office promoting themselves to office_manager); another
+ * user with users:write has to do it. Re-sending the current type is not a change.
+ */
+export function assertNotChangingOwnType(
+  ctx: ReadScopeContext | undefined,
+  targetUserId: number,
+  currentType: string,
+  nextType: string | undefined,
+): void {
+  if (ctx && ctx.user.sub === targetUserId && nextType !== undefined && nextType !== currentType) {
+    apiError(UsersCodes.cannotChangeOwnType, { status: HttpStatus.FORBIDDEN });
+  }
+}

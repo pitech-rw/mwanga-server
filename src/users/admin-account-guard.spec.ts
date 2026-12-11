@@ -2,7 +2,7 @@ import { HttpException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
-import { assertMayManageAdminAccount } from './admin-account-guard.js';
+import { assertMayManageAdminAccount, assertNotChangingOwnType } from './admin-account-guard.js';
 
 const refusal = (fn: () => void) => {
   try {
@@ -42,5 +42,25 @@ describe('admin account guard', () => {
       'users.adminAccountRequiresAdmin',
     );
     expect(refusal(() => assertMayManageAdminAccount(undefined, false))).toBeNull();
+  });
+});
+
+describe('own account type', () => {
+  const office = actor('office', false); // sub 1
+
+  it('refuses changing your own type, admins included', () => {
+    expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', 'office_manager'))).toEqual({
+      status: 403,
+      code: 'users.cannotChangeOwnType',
+    });
+    expect(refusal(() => assertNotChangingOwnType(actor('admin', true), 1, 'admin', 'office'))?.code).toBe(
+      'users.cannotChangeOwnType',
+    );
+  });
+
+  it("allows other edits to yourself, re-sending your current type, and changing someone else's type", () => {
+    expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', undefined))).toBeNull();
+    expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', 'office'))).toBeNull();
+    expect(refusal(() => assertNotChangingOwnType(office, 2, 'rider', 'owner'))).toBeNull();
   });
 });

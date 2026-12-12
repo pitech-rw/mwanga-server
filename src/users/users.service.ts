@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
 import { UsersCodes } from '../errors/codes.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
@@ -23,6 +23,7 @@ import { assertUserActiveForAssignment } from './assert-user-active.js';
 import { CreateUserDto } from './create-user.dto.js';
 import type { RegisterRiderDto } from './register-rider.dto.js';
 import { resolveSwapperStationId } from './swapper-station-assignment.js';
+import { aggregateSwapperSwapStats, emptySwapperSwapStats } from './swapper-stats.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateUserDto } from './update-user.dto.js';
 
@@ -157,6 +158,38 @@ export class UsersService {
     return [...riderRows, ...ownerRows].sort((a, b) =>
       label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }),
     );
+  }
+
+  /** Back-office Swappers directory: every swapper, their station, and swap counts. */
+  async findSwappers(ctx: ReadScopeContext): Promise<Record<string, unknown>[]> {
+    if (!isUnrestrictedRead(ctx)) {
+      throw new ForbiddenException('Only back-office staff may list swappers');
+    }
+
+    const [swappers, swaps] = await Promise.all([
+      this.prisma.db.orm.public.User.include('role')
+        .include('assignedStation')
+        .where({ type: 'swapper', ...VISIBLE_USER_WHERE })
+        .all(),
+      this.prisma.db.orm.public.SwapTransaction.select('swapperId', 'status', 'completedAt', 'createdAt')
+        .where((swap) => swap.swapperId.isNotNull())
+        .all(),
+    ]);
+
+    const stats = aggregateSwapperSwapStats(swaps);
+    const name = (user: { firstName: string; lastName: string; username: string }) =>
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username;
+
+    return [...swappers]
+      .sort((a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base' }))
+      .map((user) => {
+        const station = user.assignedStation;
+        return {
+          ...presentSafeUser(user),
+          assignedStation: station ? { id: station.id, code: station.code, name: station.name } : null,
+          swapStats: stats.get(user.id) ?? emptySwapperSwapStats(),
+        };
+      });
   }
 
   async findAll(

@@ -5,11 +5,10 @@ export class IssueInventoryBikeDto {
   @Min(1)
   ownerId: number;
 
-  /** Battery (id) from warehouse stock to mount on the bike as it is issued. Required to assign a rider. */
-  @IsOptional()
+  /** Battery (id) from warehouse stock to mount on the bike as it is issued. Required. */
   @IsInt()
   @Min(1)
-  batteryId?: number;
+  batteryId: number;
 
   @IsOptional()
   @IsInt()

@@ -49,6 +49,14 @@ export class UsersController {
     return this.usersService.findRidersForAgent(this.readCtx(user));
   }
 
+  @Get('swappers')
+  @RequirePermissions(PERMISSIONS.users.read)
+  @ApiOperation({ summary: 'List swappers with their station and swap counts (back office)' })
+  @ApiOkResponse({ description: 'Swapper users with assignedStation and swapStats' })
+  findSwappers(@CurrentUser() user: AuthenticatedUser): Promise<Record<string, unknown>[]> {
+    return this.usersService.findSwappers(this.readCtx(user));
+  }
+
   @Post('riders')
   @RequirePermissions(PERMISSIONS.riders.write)
   @ApiOperation({ summary: 'Register a rider account: link its fleet owner and open its wallet' })

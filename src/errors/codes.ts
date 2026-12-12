@@ -41,6 +41,10 @@ export const UsersCodes = {
   reactivationRequiresPassword: 'users.reactivationRequiresPassword',
   inactiveCannotAssignOnCreate: 'users.inactiveCannotAssignOnCreate',
   inactiveMustReactivateFirst: 'users.inactiveMustReactivateFirst',
+  mustBeRider: 'users.mustBeRider',
+  riderAlreadyRegistered: 'users.riderAlreadyRegistered',
+  adminAccountRequiresAdmin: 'users.adminAccountRequiresAdmin',
+  cannotChangeOwnType: 'users.cannotChangeOwnType',
 } as const;
 
 export const OwnersCodes = {
@@ -49,6 +53,7 @@ export const OwnersCodes = {
   portalUserMustNotHaveOwnerId: 'owners.portalUserMustNotHaveOwnerId',
   duplicatePortalUser: 'owners.duplicatePortalUser',
   duplicateIdentity: 'owners.duplicateIdentity',
+  riderNeedsAccount: 'owners.riderNeedsAccount',
 } as const;
 
 export const WalletsCodes = {
@@ -172,6 +177,7 @@ export const InventoryCodes = {
   notBike: 'inventory.notBike',
   ownerNotFound: 'inventory.ownerNotFound',
   notBattery: 'inventory.notBattery',
+  batteryNotInStock: 'inventory.batteryNotInStock',
   stationNotFound: 'inventory.stationNotFound',
   bikeReturnRequiresStation: 'inventory.bikeReturnRequiresStation',
 } as const;

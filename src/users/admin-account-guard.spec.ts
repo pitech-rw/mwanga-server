@@ -1,0 +1,66 @@
+import { HttpException } from '@nestjs/common';
+import { describe, expect, it } from 'vitest';
+import type { AuthenticatedUser } from '../auth/auth.types.js';
+import type { ReadScopeContext } from '../auth/read-scope.js';
+import { assertMayManageAdminAccount, assertNotChangingOwnType } from './admin-account-guard.js';
+
+const refusal = (fn: () => void) => {
+  try {
+    fn();
+    return null;
+  } catch (error) {
+    const http = error as HttpException;
+    return { status: http.getStatus(), code: (http.getResponse() as { code?: string }).code };
+  }
+};
+
+const actor = (type: string, adminBypass: boolean): ReadScopeContext => ({
+  user: { sub: 1, username: type, type, roleId: 1, stationId: null, adminBypass } as AuthenticatedUser,
+  isAdminBypass: adminBypass,
+});
+
+describe('admin account guard', () => {
+  it('refuses non-admin staff (office, office manager) any action on an admin account', () => {
+    for (const ctx of [actor('office', false), actor('office_manager', false)]) {
+      expect(refusal(() => assertMayManageAdminAccount(ctx, true))).toEqual({
+        status: 403,
+        code: 'users.adminAccountRequiresAdmin',
+      });
+    }
+  });
+
+  it('lets non-admin staff manage accounts that are not admins', () => {
+    expect(refusal(() => assertMayManageAdminAccount(actor('office', false), false))).toBeNull();
+  });
+
+  it('lets a system admin manage admin accounts', () => {
+    expect(refusal(() => assertMayManageAdminAccount(actor('admin', true), true))).toBeNull();
+  });
+
+  it('refuses an admin account when no acting user is known (sign-up)', () => {
+    expect(refusal(() => assertMayManageAdminAccount(undefined, true))?.code).toBe(
+      'users.adminAccountRequiresAdmin',
+    );
+    expect(refusal(() => assertMayManageAdminAccount(undefined, false))).toBeNull();
+  });
+});
+
+describe('own account type', () => {
+  const office = actor('office', false); // sub 1
+
+  it('refuses changing your own type, admins included', () => {
+    expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', 'office_manager'))).toEqual({
+      status: 403,
+      code: 'users.cannotChangeOwnType',
+    });
+    expect(refusal(() => assertNotChangingOwnType(actor('admin', true), 1, 'admin', 'office'))?.code).toBe(
+      'users.cannotChangeOwnType',
+    );
+  });
+
+  it("allows other edits to yourself, re-sending your current type, and changing someone else's type", () => {
+    expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', undefined))).toBeNull();
+    expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', 'office'))).toBeNull();
+    expect(refusal(() => assertNotChangingOwnType(office, 2, 'rider', 'owner'))).toBeNull();
+  });
+});

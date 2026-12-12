@@ -164,8 +164,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
   /** Full platform access */
   admin: [PERMISSIONS.system.admin],
 
-  /** Back-office CRM + inventory; view swaps, no station workflow */
-  office: [...readPermissions, ...crmWritePermissions],
+  /**
+   * Back-office CRM + inventory; view swaps, no station workflow.
+   * users:write lets office complete profiles while registering riders, owners and agents;
+   * admin accounts stay admin-only (see users/admin-account-guard.ts).
+   */
+  office: [...readPermissions, ...crmWritePermissions, PERMISSIONS.users.write],
 
   /** Office lead: user administration + destructive CRM actions */
   office_manager: [

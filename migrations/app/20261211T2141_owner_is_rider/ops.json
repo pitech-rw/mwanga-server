@@ -1,0 +1,114 @@
+[
+  {
+    "id": "column.public.Owner.isRider",
+    "label": "Add column \"isRider\" to \"Owner\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "isRider",
+        "table": "Owner"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"isRider\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Owner",
+          "isRider"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"isRider\" on \"Owner\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"isRider\"",
+        "sql": "ALTER TABLE \"public\".\"Owner\" ADD COLUMN \"isRider\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"isRider\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Owner",
+          "isRider"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"isRider\" on \"Owner\""
+        }
+      },
+      {
+        "description": "verify column \"isRider\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Owner",
+          "isRider",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"isRider\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Owner",
+          "isRider",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.owner_is_rider_backfill",
+    "label": "Owners already on a bike or holding an NFC card are owners who ride",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Owner"
+      }
+    },
+    "precheck": [],
+    "postcheck": [],
+    "execute": [
+      {
+        "description": "Mark owners whose sign-in account rides one of their bikes or holds a card",
+        "sql": "UPDATE \"public\".\"Owner\" o SET \"isRider\" = true\nWHERE o.\"userId\" IS NOT NULL\n  AND (\n    EXISTS (SELECT 1 FROM \"public\".\"Bike\" b WHERE b.\"userId\" = o.\"userId\")\n    OR EXISTS (SELECT 1 FROM \"public\".\"NfcCard\" c WHERE c.\"userId\" = o.\"userId\")\n  )"
+      }
+    ]
+  },
+  {
+    "id": "data_migration.office_users_write",
+    "label": "Office role may edit users (profile step of rider/owner/agent registration)",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Permission"
+      }
+    },
+    "precheck": [],
+    "postcheck": [],
+    "execute": [
+      {
+        "description": "Grant users:write to an existing, already-seeded office role",
+        "sql": "INSERT INTO \"public\".\"Permission\" (\"name\", \"roleId\")\nSELECT 'users:write', r.\"id\" FROM \"public\".\"Role\" r\nWHERE r.\"name\" = 'office'\n  AND EXISTS (SELECT 1 FROM \"public\".\"Permission\" p WHERE p.\"roleId\" = r.\"id\")\nON CONFLICT (\"roleId\", \"name\") DO NOTHING"
+      }
+    ]
+  }
+]

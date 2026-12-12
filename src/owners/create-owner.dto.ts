@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEmail,
   IsInt,
   IsOptional,
@@ -42,6 +43,11 @@ export class CreateOwnerDto {
   @IsString()
   @MaxLength(10)
   currency?: string;
+
+  /** Owner also rides their own fleet's bikes (listed under Riders; swaps paid from the fleet wallet). */
+  @IsOptional()
+  @IsBoolean()
+  isRider?: boolean;
 
   /** Optional fleet bikes to register on this owner in the same transaction. */
   @IsOptional()

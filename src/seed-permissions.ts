@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './load-env.js';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS } from './auth/permission-catalog.js';
 import { syncAllDefaultRolePermissions } from './auth/sync-role-permissions.js';
 import { db } from './prisma/db.js';

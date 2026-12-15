@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/load-env.js';
 import { DEFAULT_CURRENCY } from '../src/config/default-currency.js';
 import { asNumeric } from '../src/prisma/errors.js';
 import { db } from '../src/prisma/db.js';

@@ -145,7 +145,7 @@ export class AuthService {
     );
 
     const webBase =
-      this.config.get<string>('APP_WEB_URL')?.replace(/\/$/, '') ?? 'http://localhost:5000';
+      this.config.get<string>('NEXT_PUBLIC_API_URL')?.replace(/\/$/, '') ?? 'http://localhost:5000';
     const resetUrl = `${webBase}/reset-password?token=${encodeURIComponent(token)}`;
 
     try {

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../load-env.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../prisma/db.js';
 import {

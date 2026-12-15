@@ -2,7 +2,7 @@
  * One-off: set every bike's status from who holds it (see `bikeStatusForAssignment`).
  * Dry run by default; pass --apply to write.
  */
-import 'dotenv/config';
+import '../src/load-env.js';
 import { bikeStatusForAssignment } from '../src/bikes/bike-status.js';
 import { db } from '../src/prisma/db.js';
 import { requireDevMode } from './require-dev-mode.js';

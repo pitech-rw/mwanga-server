@@ -2,7 +2,7 @@
  * Dev-only: remove rows created by vitest integration suites and warehouse seed (WH-001).
  * Keeps a small allowlist of manual dev users (admin, khaleb, …).
  */
-import 'dotenv/config';
+import '../src/load-env.js';
 import { db } from '../src/prisma/db.js';
 import { requireDevMode } from './require-dev-mode.js';
 

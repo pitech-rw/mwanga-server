@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/load-env.js';
 import { db } from '../src/prisma/db.js';
 import {
   bootstrapDefaultRolePermissions,

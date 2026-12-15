@@ -13,7 +13,8 @@ CMD ["npm", "run", "start:dev"]
 
 FROM deps AS builder
 COPY . .
-ENV APP_WEB_URL=https://staging-bn.mwanga.app
+# No environment-specific values here: one image serves every environment. APP_WEB_URL and the rest
+# come from the runtime environment (Compose env_file / .env.<NODE_ENV>).
 RUN npm run build
 
 FROM node:24-slim AS production
@@ -26,6 +27,8 @@ COPY --from=builder --chown=app:app /app/dist ./dist
 COPY --from=builder --chown=app:app /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder --chown=app:app /app/migrations ./migrations
 COPY --from=builder --chown=app:app /app/src/prisma/* ./src/prisma/
+# prisma.config.ts (migrations) imports the env loader.
+COPY --from=builder --chown=app:app /app/src/load-env.ts ./src/load-env.ts
 COPY --chown=app:app docker-entrypoint.sh ./docker-entrypoint.sh
 COPY --from=builder --chown=app:app /app/scripts ./scripts
 RUN chmod +x docker-entrypoint.sh

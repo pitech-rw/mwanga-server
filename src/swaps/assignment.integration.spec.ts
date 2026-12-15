@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { getSwapFullBatteryFee } from '../config/swap-fee.config.js';
@@ -20,9 +20,14 @@ const errorCode = (error: unknown) =>
 describe.sequential('AssignmentService swap lifecycle (integration)', { timeout: 120_000 }, () => {
   const prisma = { db } as PrismaService;
   const ledger = new LedgerService(prisma);
+  let photoSeq = 0;
+  const deletedPhotos: string[] = [];
   const uploads = {
-    saveSwapVerificationPhoto: async () => ({ path: 'swap-verification-photos/test.jpg' }),
+    saveSwapVerificationPhoto: async () => ({ path: `swap-verification-photos/test-${++photoSeq}.jpg` }),
     replaceStoredImageUrl: () => undefined,
+    deleteStoredImageUrlBestEffort: (url: string) => {
+      deletedPhotos.push(url);
+    },
   } as unknown as UploadsService;
   const service = new AssignmentService(prisma, ledger, uploads);
   const swapStart = new SwapStartService(prisma);
@@ -199,14 +204,14 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
     expect(ledgerRow!.actorUserId).toBe(s.swapper.id);
   });
 
-  it('rejects any transition out of a terminal state (cancel/fail/complete after completed)', async () => {
+  it('rejects any transition out of a terminal state (cancel/fail after completed)', async () => {
     const s = await scenario(100);
     const { assignment } = await service.assignBattery(s.dto(10), s.actor);
     await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 80, s.actor);
     await service.completeSwap(assignment.swapId, 'completed', {}, s.actor);
     const balance = await walletBalance(s.riderWallet.id);
 
-    for (const action of ['cancelled', 'failed', 'completed'] as const) {
+    for (const action of ['cancelled', 'failed'] as const) {
       await expect(service.completeSwap(assignment.swapId, action, {}, s.actor)).rejects.toSatisfy(
         (e) => errorCode(e) === 'swaps.invalidTransition',
       );
@@ -219,16 +224,17 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
     expect((await db.orm.public.Bike.first({ id: s.bike.id }))!.currentBatteryId).toBe(s.newPack.id);
   });
 
-  it('parallel completes charge the rider exactly once', async () => {
+  it('parallel completes charge the rider exactly once (losers replay the result)', async () => {
     const s = await scenario(100);
     const { assignment } = await service.assignBattery(s.dto(10), s.actor);
     await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 100, s.actor);
 
-    const results = await Promise.allSettled(
+    const results = await Promise.all(
       Array.from({ length: 5 }, () => service.completeSwap(assignment.swapId, 'completed', {}, s.actor)),
     );
 
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.map((r) => r.status)).toEqual(Array(5).fill('completed'));
+    expect(new Set(results.map((r) => r.walletBalanceAfter)).size).toBe(1);
     const feeTxs = (await db.orm.public.LedgerTransaction.where({ swapTransactionId: assignment.swapId }).all()).filter(
       (t) => t.kind === 'swap_fee',
     );
@@ -336,6 +342,150 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
       (e) => errorCode(e) === 'swaps.cardInactive',
     );
     expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('available');
+  });
+
+  describe('retries (idempotency)', () => {
+    const key = () => uniq('idem');
+    const swapsFor = async (bikeId: number) => db.orm.public.SwapTransaction.where({ bikeId }).all();
+
+    it('assign retried with the same key returns the original swap, created once', async () => {
+      const s = await scenario(100);
+      const idempotencyKey = key();
+
+      const first = await service.assignBattery({ ...s.dto(10), idempotencyKey }, s.actor);
+      const retry = await service.assignBattery({ ...s.dto(10), idempotencyKey }, s.actor);
+
+      expect(retry).toEqual(first);
+      expect(await swapsFor(s.bike.id)).toHaveLength(1);
+      const row = await db.orm.public.SwapTransaction.first({ id: first.assignment.swapId });
+      expect(row!.idempotencyKey).toBe(`${s.actor.sub}:${idempotencyKey}`);
+    });
+
+    it('assign replays the current status after the swap has moved on', async () => {
+      const s = await scenario(100);
+      const idempotencyKey = key();
+      const { assignment } = await service.assignBattery({ ...s.dto(10), idempotencyKey }, s.actor);
+      await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 90, s.actor);
+      await service.completeSwap(assignment.swapId, 'completed', {}, s.actor);
+
+      const late = await service.assignBattery({ ...s.dto(10), idempotencyKey }, s.actor);
+      expect(late.assignment.swapId).toBe(assignment.swapId);
+      expect(late.assignment.status).toBe('completed');
+      expect(late.assignment.feeQuote).toEqual(assignment.feeQuote);
+    });
+
+    it('parallel assigns with one key all return the same swap', async () => {
+      const s = await scenario(100);
+      const idempotencyKey = key();
+
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () => service.assignBattery({ ...s.dto(10), idempotencyKey }, s.actor)),
+      );
+
+      expect(new Set(results.map((r) => r.assignment.swapId)).size).toBe(1);
+      expect(await swapsFor(s.bike.id)).toHaveLength(1);
+    });
+
+    it('a key reused for a different request is a 409, and nothing changes', async () => {
+      const s = await scenario(100);
+      const idempotencyKey = key();
+      await service.assignBattery({ ...s.dto(10), idempotencyKey }, s.actor);
+
+      await expect(service.assignBattery({ ...s.dto(15), idempotencyKey }, s.actor)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(await swapsFor(s.bike.id)).toHaveLength(1);
+    });
+
+    it("keys are scoped per operator: another operator's key never replays this swap", async () => {
+      const s = await scenario(100);
+      const other = await scenario(100);
+      const idempotencyKey = key();
+      await service.assignBattery({ ...s.dto(10), idempotencyKey }, s.actor);
+
+      const theirs = await service.assignBattery({ ...other.dto(10), idempotencyKey }, other.actor);
+      expect(theirs.assignment.bikeId).toBe(other.bike.id);
+    });
+
+    it('without a key a retry is still rejected as a swap in progress', async () => {
+      const s = await scenario(100);
+      await service.assignBattery(s.dto(10), s.actor);
+      await expect(service.assignBattery(s.dto(10), s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.swapAlreadyInProgress',
+      );
+    });
+
+    it('a retried complete returns the swap and charges once', async () => {
+      const s = await scenario(100);
+      const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+      await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 90, s.actor);
+
+      const first = await service.completeSwap(assignment.swapId, 'completed', {}, s.actor);
+      const balance = await walletBalance(s.riderWallet.id);
+      const retry = await service.completeSwap(assignment.swapId, 'completed', {}, s.actor);
+
+      expect(retry).toEqual(first);
+      expect(await walletBalance(s.riderWallet.id)).toBe(balance);
+      const feeTxs = (await db.orm.public.LedgerTransaction.where({ swapTransactionId: assignment.swapId }).all()).filter(
+        (t) => t.kind === 'swap_fee',
+      );
+      expect(feeTxs).toHaveLength(1);
+    });
+
+    it('a retried cancel returns the swap and leaves the pack on the shelf', async () => {
+      const s = await scenario(100);
+      const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+
+      await service.completeSwap(assignment.swapId, 'cancelled', {}, s.actor);
+      const retry = await service.completeSwap(assignment.swapId, 'cancelled', {}, s.actor);
+
+      expect(retry.status).toBe('cancelled');
+      expect((await db.orm.public.Battery.first({ id: s.newPack.id }))!.status).toBe('available');
+      await expect(service.completeSwap(assignment.swapId, 'completed', {}, s.actor)).rejects.toSatisfy(
+        (e) => errorCode(e) === 'swaps.invalidTransition',
+      );
+    });
+
+    it('a retried photo upload with the same SOC replays; a different SOC is still locked', async () => {
+      const s = await scenario(100);
+      const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+
+      const first = await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 90, s.actor);
+      const retry = await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 90, s.actor);
+
+      expect(retry).toEqual(first);
+      const readings = await db.orm.public.BatteryReading.where({
+        swapTransactionId: assignment.swapId,
+        direction: 'out',
+      }).all();
+      expect(readings).toHaveLength(1);
+      await expect(
+        service.uploadBatteryPercentagePhoto(assignment.swapId, file, 80, s.actor),
+      ).rejects.toSatisfy((e) => errorCode(e) === 'swaps.feeLocked');
+    });
+
+    it('parallel duplicate photo uploads keep one photo and discard the rest', async () => {
+      const s = await scenario(100);
+      const { assignment } = await service.assignBattery(s.dto(10), s.actor);
+      const deletedBefore = deletedPhotos.length;
+
+      const results = await Promise.all(
+        Array.from({ length: 3 }, () => service.uploadBatteryPercentagePhoto(assignment.swapId, file, 90, s.actor)),
+      );
+
+      const stored = (await db.orm.public.SwapTransaction.first({ id: assignment.swapId }))!.batteryPercentagePhotoUrl;
+      expect(results.map((r) => r.swap.batteryPercentagePhotoUrl)).toEqual(Array(3).fill(stored));
+      expect(new Set(results.map((r) => r.feeQuote.fee)).size).toBe(1);
+      const readings = await db.orm.public.BatteryReading.where({
+        swapTransactionId: assignment.swapId,
+        direction: 'out',
+      }).all();
+      expect(readings).toHaveLength(1);
+      const discarded = deletedPhotos.slice(deletedBefore);
+      expect(discarded).not.toContain(stored);
+      // Uploads that read the swap before the winner committed saved a photo; each one is discarded.
+      expect(discarded.length).toBeLessThanOrEqual(2);
+    });
   });
 
   describe('nfc tap', () => {

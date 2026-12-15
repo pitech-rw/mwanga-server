@@ -23,6 +23,7 @@ import { CreateIncidentDto } from './create-incident.dto.js';
 import { DismissIncidentDto } from './dismiss-incident.dto.js';
 import { OPEN_INCIDENT_STATUSES } from './incident.constants.js';
 import { PostIncidentMessageDto } from './post-incident-message.dto.js';
+import { listPage, pageRows, type Page, type PageRequest } from '../pagination/pagination.js';
 
 export type IncidentDetail = Incident & {
   messages: IncidentMessage[];
@@ -78,16 +79,17 @@ export class IncidentsService {
     );
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<Incident[]> {
+  async findAll(ctx: ReadScopeContext, page: PageRequest | null = null): Promise<Page<Incident>> {
     const scope = incidentReadScope(ctx);
 
     if (scope.mode === 'unrestricted') {
-      return this.incidentQuery().orderBy((row) => row.createdAt.desc()).all();
+      return listPage(this.incidentQuery(), page);
     }
 
+    // One station's and one reporter's incidents: merged from two queries, so paged in memory.
     const atStation = await this.incidentQuery().where({ stationId: scope.stationId }).all();
     const asReporter = await this.incidentQuery().where({ reporterId: scope.userId }).all();
-    return this.mergeIncidentsById([...atStation, ...asReporter]);
+    return pageRows(this.mergeIncidentsById([...atStation, ...asReporter]), page);
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<IncidentDetail> {

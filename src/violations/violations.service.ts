@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma.service.js';
 import { CreateViolationDto } from './create-violation.dto.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateViolationDto } from './update-violation.dto.js';
+import { listPage, pageRows, type Page, type PageRequest } from '../pagination/pagination.js';
 
 @Injectable()
 export class ViolationsService {
@@ -31,23 +32,24 @@ export class ViolationsService {
     return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<Violation[]> {
+  async findAll(ctx: ReadScopeContext, page: PageRequest | null = null): Promise<Page<Violation>> {
     const scope = violationReadScope(ctx);
 
     if (scope.mode === 'unrestricted') {
-      return this.violationQuery().orderBy((violation) => violation.createdAt.desc()).all();
+      return listPage(this.violationQuery(), page);
     }
 
+    // Scoped to one user (and their station): merged from several queries, so paged in memory.
     if (scope.mode === 'participant') {
       const asReporter = await this.violationQuery().where({ reporterId: scope.userId }).all();
       const asOffender = await this.violationQuery().where({ offenderId: scope.userId }).all();
-      return this.mergeViolationsById([...asReporter, ...asOffender]);
+      return pageRows(this.mergeViolationsById([...asReporter, ...asOffender]), page);
     }
 
     const atStation = await this.violationQuery().where({ stationId: scope.stationId }).all();
     const asReporter = await this.violationQuery().where({ reporterId: scope.userId }).all();
     const asOffender = await this.violationQuery().where({ offenderId: scope.userId }).all();
-    return this.mergeViolationsById([...atStation, ...asReporter, ...asOffender]);
+    return pageRows(this.mergeViolationsById([...atStation, ...asReporter, ...asOffender]), page);
   }
 
   async findOne(id: number, ctx: ReadScopeContext) {

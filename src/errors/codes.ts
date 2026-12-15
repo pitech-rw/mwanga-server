@@ -290,6 +290,10 @@ export const FleetCodes = {
   ownerWalletMissing: 'fleet.ownerWalletMissing',
 } as const;
 
+export const PaginationCodes = {
+  invalidCursor: 'pagination.invalidCursor',
+} as const;
+
 export const CommonCodes = {
   unknown: 'unknown',
 } as const;

@@ -18,6 +18,7 @@ import {
 import { loadVisibleUserIds } from '../erasure/visible-user-ids.js';
 import { CreateWalletDto } from './create-wallet.dto.js';
 import type { FloatCreditDto } from './float-credit.dto.js';
+import { listPage, type Page, type PageRequest } from '../pagination/pagination.js';
 
 @Injectable()
 export class WalletsService {
@@ -68,21 +69,25 @@ export class WalletsService {
     return presentSafeWallet(hydrated);
   }
 
-  async findAll(ctx: ReadScopeContext) {
+  async findAll(ctx: ReadScopeContext, page: PageRequest | null = null) {
     const scope = walletReadScope(ctx);
-    const ordered = this.walletQuery().orderBy((wallet) => wallet.createdAt.desc());
+    const query = this.walletQuery();
+    const present = async (rows: Page<Wallet>): Promise<Page<WalletWithHolders>> => ({
+      items: await this.presentWalletRows(rows.items),
+      nextCursor: rows.nextCursor,
+    });
 
     if (scope.mode === 'unrestricted') {
-      return this.presentWalletRows(await ordered.all());
+      return present(await listPage(query, page));
     }
 
     if (scope.mode === 'owner') {
       const ownerId = await resolveFleetOwnerId(this.prisma, scope.userId, 'owner');
-      return this.presentWalletRows(await ordered.where({ ownerId }).all());
+      return present(await listPage(query.where({ ownerId }), page));
     }
 
     if (scope.mode === 'rider') {
-      return this.presentWalletRows(await ordered.where({ userId: scope.userId }).all());
+      return present(await listPage(query.where({ userId: scope.userId }), page));
     }
 
     const agent = await this.prisma.db.orm.public.Agent.first({ userId: scope.userId });
@@ -90,7 +95,7 @@ export class WalletsService {
       throw new NotFoundException('Agent not found');
     }
 
-    return this.presentWalletRows(await ordered.where({ agentId: agent.id }).all());
+    return present(await listPage(query.where({ agentId: agent.id }), page));
   }
 
   async findOne(id: number, ctx: ReadScopeContext) {

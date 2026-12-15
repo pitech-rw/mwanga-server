@@ -8,6 +8,8 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -29,6 +31,10 @@ import type { CardReadView } from './card-read-view.js';
 import { CardsService } from './cards.service.js';
 import { CreateCardDto } from './create-card.dto.js';
 import { UpdateCardDto } from './update-card.dto.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Cards')
@@ -43,9 +49,13 @@ export class CardsController {
   @Get()
   @RequirePermissions(PERMISSIONS.cards.read)
   @ApiOperation({ summary: 'List all NFC cards' })
-  @ApiOkResponse({ description: 'All cards' })
-  findAll(@CurrentUser() user: AuthenticatedUser): Promise<NfcCard[]> {
-    return this.cardsService.findAll(this.readCtx(user));
+  @ApiPaginatedOkResponse('All cards')
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<NfcCard[]> {
+    return sendPage(res, await this.cardsService.findAll(this.readCtx(user), toPageRequest(query)));
   }
 
   @Get(':id')

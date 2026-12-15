@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { USER_TYPE_NAMES, type UserTypeName } from '../auth/permission-catalog.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
 
 function parseQueryBoolean(value: unknown): boolean | undefined {
   if (value === true || value === 'true' || value === '1') {
@@ -12,7 +13,7 @@ function parseQueryBoolean(value: unknown): boolean | undefined {
   return undefined;
 }
 
-export class ListUsersQueryDto {
+export class ListUsersQueryDto extends PaginationQueryDto {
   /** When set, only users of this role type are returned (e.g. rider for bike assignment). */
   @IsOptional()
   @IsIn(USER_TYPE_NAMES)

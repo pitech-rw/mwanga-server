@@ -21,6 +21,7 @@ import { CreateBikeDto } from './create-bike.dto.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { bikeStatusForAssignment } from './bike-status.js';
 import { UpdateBikeDto } from './update-bike.dto.js';
+import { listPage, mapPage, pageRows, type Page, type PageRequest } from '../pagination/pagination.js';
 
 type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
 
@@ -46,12 +47,12 @@ export class BikesService {
     return toBikeReadView(row);
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<BikeReadView[]> {
+  async findAll(ctx: ReadScopeContext, page: PageRequest | null = null): Promise<Page<BikeReadView>> {
     const scope = bikeReadScope(ctx);
-    const ordered = this.bikeReadQuery().orderBy((bike) => bike.createdAt.desc());
+    const query = this.bikeReadQuery();
 
     if (scope.mode === 'unrestricted') {
-      return (await ordered.all()).map((bike) => toBikeReadView(bike));
+      return mapPage(await listPage(query, page), (bike) => toBikeReadView(bike));
     }
 
     if (scope.mode === 'fleet') {
@@ -60,11 +61,11 @@ export class BikesService {
         scope.actorUserId,
         scope.actorType,
       );
-      return (await ordered.where({ ownerId }).all()).map((bike) => toBikeReadView(bike));
+      return mapPage(await listPage(query.where({ ownerId }), page), (bike) => toBikeReadView(bike));
     }
 
     if (scope.mode === 'agent') {
-      return (await ordered.where({ userId: scope.userId }).all()).map((bike) => toBikeReadView(bike));
+      return mapPage(await listPage(query.where({ userId: scope.userId }), page), (bike) => toBikeReadView(bike));
     }
 
     const own = await this.bikeReadQuery().where({ userId: scope.userId }).all();
@@ -80,7 +81,9 @@ export class BikesService {
       }
     }
 
-    return [...byId.values()].map((bike) => toBikeReadView(bike)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    // One station's bikes: merged from two queries, so paged in memory.
+    const views = [...byId.values()].map((bike) => toBikeReadView(bike)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return pageRows(views, page);
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<BikeReadView> {

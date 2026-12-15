@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -30,6 +31,9 @@ import { ListUsersQueryDto } from './list-users-query.dto.js';
 import { RegisterRiderDto } from './register-rider.dto.js';
 import { UpdateUserDto } from './update-user.dto.js';
 import { UsersService } from './users.service.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Users')
@@ -86,16 +90,22 @@ export class UsersController {
     type: Boolean,
     description: 'Riders only: true = registered (has wallet), false = awaiting registration',
   })
-  @ApiOkResponse({ description: 'Users matching the filter, or all users when type is omitted' })
-  findAll(
+  @ApiPaginatedOkResponse('Users matching the filter, or all users when type is omitted')
+  async findAll(
     @Query() query: ListUsersQueryDto,
     @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<SafeUser[]> {
-    return this.usersService.findAll(this.readCtx(user), {
-      type: query.type !== undefined ? (query.type as UserType) : undefined,
-      activeOnly: query.activeOnly === true,
-      registered: query.registered,
-    });
+    const page = await this.usersService.findAll(
+      this.readCtx(user),
+      {
+        type: query.type !== undefined ? (query.type as UserType) : undefined,
+        activeOnly: query.activeOnly === true,
+        registered: query.registered,
+      },
+      toPageRequest(query),
+    );
+    return sendPage(res, page);
   }
 
   @Get(':id')

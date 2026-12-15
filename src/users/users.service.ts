@@ -26,6 +26,7 @@ import { resolveSwapperStationId } from './swapper-station-assignment.js';
 import { aggregateSwapperSwapStats, emptySwapperSwapStats } from './swapper-stats.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateUserDto } from './update-user.dto.js';
+import { listPage, mapPage, pageRows, type Page, type PageRequest } from '../pagination/pagination.js';
 
 /**
  * An owner who rides (Owner.isRider) listed as a rider of their own fleet. They swap and get topped up through
@@ -195,7 +196,8 @@ export class UsersService {
   async findAll(
     ctx: ReadScopeContext,
     filters?: { type?: UserType; activeOnly?: boolean; registered?: boolean },
-  ): Promise<SafeUser[]> {
+    page: PageRequest | null = null,
+  ): Promise<Page<SafeUser>> {
     if (ctx.user.type === 'owner' && !isUnrestrictedRead(ctx)) {
       const fleetOwnerId = await resolveFleetOwnerId(
         this.prisma,
@@ -219,7 +221,8 @@ export class UsersService {
           ? [presentSafeUser(proprietor)]
           : [];
       const list = [...proprietorRow, ...users.map((u) => presentSafeUser(u))];
-      return this.filterRiderRegistration(list, filters?.registered);
+      // One fleet's users: paged in memory (the proprietor then takes its createdAt position).
+      return pageRows(await this.filterRiderRegistration(list, filters?.registered), page);
     }
 
     if (!isUnrestrictedRead(ctx)) {
@@ -229,7 +232,7 @@ export class UsersService {
         throw new NotFoundException(`User with id ${ctx.user.sub} not found`);
       }
 
-      return [presentSafeUser(self)];
+      return pageRows([presentSafeUser(self)], page);
     }
 
     const where: { type?: UserType; isActive?: boolean; erasedAt: null } = {
@@ -242,10 +245,17 @@ export class UsersService {
       where.isActive = true;
     }
     const base = this.userQuery().where(where);
+    if (filters?.registered === undefined) {
+      return mapPage(await listPage(base, page), (user) => presentSafeUser(user));
+    }
+    // `registered` is decided per rider from wallets in memory, so this filter pages in memory too.
     const users = await base.orderBy((user) => user.createdAt.desc()).all();
-    return this.filterRiderRegistration(
-      users.map((user) => presentSafeUser(user)),
-      filters?.registered,
+    return pageRows(
+      await this.filterRiderRegistration(
+        users.map((user) => presentSafeUser(user)),
+        filters.registered,
+      ),
+      page,
     );
   }
 

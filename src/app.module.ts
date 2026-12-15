@@ -31,6 +31,8 @@ import { ReconciliationModule } from './reconciliation/reconciliation.module.js'
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // `src/load-env.ts` already loaded `.env.<NODE_ENV>` and `.env` into process.env.
+      ignoreEnvFile: true,
     }),
     PrismaModule,
     LedgerModule,

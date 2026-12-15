@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './load-env.js';
 import {
   PERMISSIONS,
   USER_TYPE_NAMES,

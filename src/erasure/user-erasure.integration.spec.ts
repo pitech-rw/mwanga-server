@@ -1,5 +1,5 @@
 import { LedgerService } from '../ledger/ledger.service.js';
-import 'dotenv/config';
+import '../load-env.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../auth/password.js';
 import { db } from '../prisma/db.js';

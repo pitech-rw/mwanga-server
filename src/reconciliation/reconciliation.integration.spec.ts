@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../load-env.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { ensureSystemLedgerAccounts } from '../ledger/system-accounts.js';

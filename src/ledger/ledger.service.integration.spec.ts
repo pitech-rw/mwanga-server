@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../load-env.js';
 import { ConflictException, HttpException } from '@nestjs/common';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';

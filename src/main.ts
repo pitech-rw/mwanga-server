@@ -1,3 +1,5 @@
+// Must stay the first import: loads .env.<NODE_ENV> and .env before anything reads process.env.
+import './load-env.js';
 import { join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';

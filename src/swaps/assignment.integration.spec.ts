@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../load-env.js';
 import { ConflictException, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../auth/auth.types.js';

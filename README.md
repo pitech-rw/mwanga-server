@@ -108,6 +108,72 @@ Coarse permissions (`*:read`) are enforced by `PermissionsGuard`. On top of that
 
 The JWT guard reloads the user on every request, so `stationId` / role changes apply immediately.
 
+## Pagination (list endpoints)
+
+These list endpoints support opt-in, cursor-based pagination:
+
+`GET /swaps`, `/users`, `/wallets`, `/batteries`, `/bikes`, `/cards`, `/incidents`, `/violations`
+
+Pagination is **opt-in**. A request without `limit` or `cursor` returns the whole list, in the same order, exactly as before. Existing clients need no changes.
+
+### Requesting pages
+
+| Query parameter | Meaning |
+|-----------------|---------|
+| `limit` | Page size, 1–100. Sending it turns pagination on. Defaults to 50 when only `cursor` is sent. |
+| `cursor` | The value of the previous page's `X-Next-Cursor` header. Send it back unchanged; it is opaque, so don't parse it or build it yourself. |
+
+The response body is still a plain JSON array. When more rows follow, the response has an **`X-Next-Cursor`** header. On the last page the header is absent. That's the only end-of-list signal: a full page can be the last one, and a short page means the list is done.
+
+```js
+let cursor;
+do {
+  const qs = new URLSearchParams({ limit: '50', ...(cursor && { cursor }) });
+  const res = await fetch(`${API}/swaps?${qs}`, { headers: { Authorization: `Bearer ${token}` } });
+  render(await res.json());
+  cursor = res.headers.get('X-Next-Cursor') ?? undefined;
+} while (cursor);
+```
+
+`X-Next-Cursor` is listed in CORS `Access-Control-Expose-Headers`, so browser code can read it. Mobile apps don't use CORS.
+
+Paging works alongside each endpoint's filters and read scope. For example, `GET /users?type=rider&activeOnly=true&limit=20` pages through active riders only. Keep the same filters on every page of one walk.
+
+Errors (`400`): `limit` outside 1–100 or not a number; unknown query parameters; a malformed cursor (`code: pagination.invalidCursor`).
+
+### Order
+
+Pages are always **newest first** by `createdAt`. Rows created in the same millisecond are ordered by `id`, newest first, so every row appears exactly once across pages even while new rows are being added. New rows created after you fetched page 1 don't appear in later pages; fetch page 1 again to see them.
+
+Unpaged responses keep their old order, which has no `id` tie-break. The two can therefore differ only between rows created in the same millisecond, with one exception below.
+
+### Fleet owners: `GET /users` lists their own account in date order when paging
+
+When a fleet owner calls `GET /users`, the list is their own account plus the riders in their fleet. Paging changes where the owner's own account appears:
+
+| Request | Where the owner's own account appears |
+|---------|----------------------------------------|
+| Unpaged (no `limit` / `cursor`) | **First**, then the fleet's riders, newest first. This is unchanged. |
+| Paged | **By its `createdAt`, like every other row.** Owner accounts are usually created before their riders, so it is usually on the **last** page, not the first. |
+
+A cursor needs one consistent order across pages, so a paged list can't pin one row to the top. If a screen shows the owner at the top of their fleet list, don't rely on the first row of page 1. Load the owner from `GET /auth/me` and show it separately, and skip that `id` when it turns up in the pages. Filters still apply: with `activeOnly=true` a deactivated owner account is left out, as before.
+
+### Implementation notes
+
+- **Unrestricted lists** page in SQL (`ORDER BY "createdAt" DESC, id DESC LIMIT n + 1`, keyset cursor), so memory and response time stay flat as tables grow. This covers admin and office reads, and single-query scopes such as a rider's swaps or a station's batteries.
+- **Small scoped lists** that are merged from several queries page in memory with the same cursor and order:
+  - a swapper's bikes and cards;
+  - non-admin incidents and violations;
+  - a fleet owner's users;
+  - a user's own record.
+
+  Each of these is limited to one station or one user.
+- **`GET /users?registered=true|false`** also pages in memory, because the registration check reads every wallet. Moving it into SQL is still to do.
+- Helpers live in `src/pagination/`. To add paging to another list endpoint:
+  1. Accept `PaginationQueryDto`. If the endpoint already has a query DTO, extend `PaginationQueryDto` instead: two `@Query()` DTOs reject each other's keys under `forbidNonWhitelisted`.
+  2. In the service, return `listPage(filteredCollection, page)`, or `pageRows(rows, page)` for merged lists.
+  3. In the controller, return `sendPage(res, …)` and decorate the handler with `@ApiPaginatedOkResponse(...)`.
+
 How to make changes to the model
 0. edit src/prisma/contract.prisma
 1. npm run contract:emit

@@ -71,7 +71,16 @@ export class UsersController {
 
   @Get()
   @RequirePermissions(PERMISSIONS.users.read)
-  @ApiOperation({ summary: 'List users' })
+  @ApiOperation({
+    summary: 'List users',
+    description: [
+      'Supports opt-in pagination (`limit`, `cursor`, `X-Next-Cursor` response header): see the README section "Pagination".',
+      '',
+      "**Fleet owners:** the list is the owner's own account plus their fleet's riders. Unpaged, the owner's account comes **first**. " +
+        "Paged, every row, the owner's included, is in date order (newest first), so the owner's account is usually on the **last** page. " +
+        "To show the owner at the top, load it from `GET /auth/me` and skip that `id` in the pages.",
+    ].join('\n'),
+  })
   @ApiQuery({
     name: 'type',
     required: false,

@@ -221,7 +221,11 @@ export class UsersService {
           ? [presentSafeUser(proprietor)]
           : [];
       const list = [...proprietorRow, ...users.map((u) => presentSafeUser(u))];
-      // One fleet's users: paged in memory (the proprietor then takes its createdAt position).
+      // One fleet's users, paged in memory. Unpaged, the proprietor stays first, as before. Paged,
+      // pageRows re-sorts everything newest first, so the proprietor moves to its createdAt
+      // position (usually the last page). This is deliberate: a cursor needs one consistent order,
+      // so a row can't be pinned to the top. Clients load the owner from GET /auth/me instead.
+      // Documented in README "Pagination".
       return pageRows(await this.filterRiderRegistration(list, filters?.registered), page);
     }
 

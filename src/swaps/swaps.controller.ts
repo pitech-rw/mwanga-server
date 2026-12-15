@@ -8,6 +8,8 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -48,6 +50,10 @@ import {
 import { SwapsService } from './swaps.service.js';
 import { SWAP_COMPLETE_ACTIONS, type SwapCompleteAction } from './swap-state-machine.js';
 import { RefundSwapDto } from './refund-swap.dto.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 const swapCompleteActions = SWAP_COMPLETE_ACTIONS;
 
@@ -217,9 +223,13 @@ export class SwapsController {
   @Get()
   @RequirePermissions(PERMISSIONS.swaps.read)
   @ApiOperation({ summary: 'List all swap transactions' })
-  @ApiOkResponse({ description: 'All swaps' })
-  findAll(@CurrentUser() user: AuthenticatedUser): Promise<SwapReadView[]> {
-    return this.swapsService.findAll(this.readCtx(user));
+  @ApiPaginatedOkResponse('All swaps')
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SwapReadView[]> {
+    return sendPage(res, await this.swapsService.findAll(this.readCtx(user), toPageRequest(query)));
   }
 
   @Get(':id')

@@ -13,6 +13,7 @@ import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import type { NfcCardStatus } from './card-usability.js';
 import { CreateCardDto } from './create-card.dto.js';
 import { UpdateCardDto } from './update-card.dto.js';
+import { listPage, pageRows, type Page, type PageRequest } from '../pagination/pagination.js';
 
 @Injectable()
 export class CardsService {
@@ -26,16 +27,20 @@ export class CardsService {
     return rows.map((row) => toCardReadView(row));
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<CardReadView[]> {
+  async findAll(ctx: ReadScopeContext, page: PageRequest | null = null): Promise<Page<CardReadView>> {
     const scope = cardReadScope(ctx);
-    const ordered = this.cardQuery().orderBy((card) => card.createdAt.desc());
+    const query = this.cardQuery();
+    const present = (rows: Page<Parameters<typeof this.mapCards>[0][number]>): Page<CardReadView> => ({
+      items: this.mapCards(rows.items),
+      nextCursor: rows.nextCursor,
+    });
 
     if (scope.mode === 'unrestricted') {
-      return this.mapCards(await ordered.all());
+      return present(await listPage(query, page));
     }
 
     if (scope.mode === 'agent') {
-      return this.mapCards(await ordered.where({ userId: scope.userId }).all());
+      return present(await listPage(query.where({ userId: scope.userId }), page));
     }
 
     const own = await this.cardQuery().where({ userId: scope.userId }).all();
@@ -51,7 +56,8 @@ export class CardsService {
       }
     }
 
-    return this.mapCards([...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()));
+    // One station's cards: merged from two queries, so paged in memory.
+    return present(pageRows([...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()), page));
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<CardReadView> {

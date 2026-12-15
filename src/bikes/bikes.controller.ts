@@ -7,6 +7,8 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -26,6 +28,10 @@ import type { Bike } from '../prisma/types.js';
 import { BikesService } from './bikes.service.js';
 import { CreateBikeDto } from './create-bike.dto.js';
 import { UpdateBikeDto } from './update-bike.dto.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Bikes')
@@ -40,9 +46,13 @@ export class BikesController {
   @Get()
   @RequirePermissions(PERMISSIONS.bikes.read)
   @ApiOperation({ summary: 'List all bikes' })
-  @ApiOkResponse({ description: 'All bikes' })
-  findAll(@CurrentUser() user: AuthenticatedUser): Promise<Bike[]> {
-    return this.bikesService.findAll(this.readCtx(user));
+  @ApiPaginatedOkResponse('All bikes')
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Bike[]> {
+    return sendPage(res, await this.bikesService.findAll(this.readCtx(user), toPageRequest(query)));
   }
 
   @Get(':id')

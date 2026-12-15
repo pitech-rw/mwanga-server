@@ -7,6 +7,8 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -26,6 +28,10 @@ import type { Violation } from '../prisma/types.js';
 import { CreateViolationDto } from './create-violation.dto.js';
 import { UpdateViolationDto } from './update-violation.dto.js';
 import { ViolationsService } from './violations.service.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Violations')
@@ -40,9 +46,13 @@ export class ViolationsController {
   @Get()
   @RequirePermissions(PERMISSIONS.violations.read)
   @ApiOperation({ summary: 'List all violations' })
-  @ApiOkResponse({ description: 'All violations' })
-  findAll(@CurrentUser() user: AuthenticatedUser): Promise<Violation[]> {
-    return this.violationsService.findAll(this.readCtx(user));
+  @ApiPaginatedOkResponse('All violations')
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Violation[]> {
+    return sendPage(res, await this.violationsService.findAll(this.readCtx(user), toPageRequest(query)));
   }
 
   @Get(':id')

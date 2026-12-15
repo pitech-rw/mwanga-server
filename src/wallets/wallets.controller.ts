@@ -6,6 +6,8 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -26,6 +28,10 @@ import type { LedgerTransaction } from '../prisma/types.js';
 import { CreateWalletDto } from './create-wallet.dto.js';
 import { FloatCreditDto } from './float-credit.dto.js';
 import { WalletsService } from './wallets.service.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Wallets')
@@ -40,9 +46,13 @@ export class WalletsController {
   @Get()
   @RequirePermissions(PERMISSIONS.wallets.read)
   @ApiOperation({ summary: 'List fleet owner wallets' })
-  @ApiOkResponse({ description: 'All wallets' })
-  findAll(@CurrentUser() user: AuthenticatedUser): Promise<Wallet[]> {
-    return this.walletsService.findAll(this.readCtx(user));
+  @ApiPaginatedOkResponse('All wallets')
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Wallet[]> {
+    return sendPage(res, await this.walletsService.findAll(this.readCtx(user), toPageRequest(query)));
   }
 
   @Post()

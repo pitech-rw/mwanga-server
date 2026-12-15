@@ -7,6 +7,8 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -27,6 +29,10 @@ import type { BatteryReadView } from './battery-read-view.js';
 import { BatteriesService } from './batteries.service.js';
 import { CreateBatteryDto } from './create-battery.dto.js';
 import { UpdateBatteryDto } from './update-battery.dto.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Batteries')
@@ -41,9 +47,13 @@ export class BatteriesController {
   @Get()
   @RequirePermissions(PERMISSIONS.batteries.read)
   @ApiOperation({ summary: 'List all batteries' })
-  @ApiOkResponse({ description: 'All batteries' })
-  findAll(@CurrentUser() user: AuthenticatedUser) {
-    return this.batteriesService.findAll(this.readCtx(user));
+  @ApiPaginatedOkResponse('All batteries')
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return sendPage(res, await this.batteriesService.findAll(this.readCtx(user), toPageRequest(query)));
   }
 
   @Get('serial/:serial')

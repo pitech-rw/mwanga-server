@@ -19,6 +19,7 @@ import {
 } from '../inventory/inventory-lifecycle.js';
 import { CreateBatteryDto } from './create-battery.dto.js';
 import { UpdateBatteryDto } from './update-battery.dto.js';
+import { listPage, mapPage, type Page, type PageRequest } from '../pagination/pagination.js';
 
 type Tx = Parameters<Parameters<PrismaService['db']['transaction']>[0]>[0];
 
@@ -93,15 +94,15 @@ export class BatteriesService {
     throw this.notFoundForBattery(battery);
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<BatteryReadView[]> {
+  async findAll(ctx: ReadScopeContext, page: PageRequest | null = null): Promise<Page<BatteryReadView>> {
     const filter = batteryReadFilter(ctx);
-    const ordered = this.batteryReadQuery().orderBy((battery) => battery.createdAt.desc());
+    const query = this.batteryReadQuery();
 
     const rows = filter.unrestricted
-      ? await ordered.all()
-      : await ordered.where({ stationId: filter.stationId }).all();
+      ? await listPage(query, page)
+      : await listPage(query.where({ stationId: filter.stationId }), page);
 
-    return rows.map((row) => toBatteryReadView(row));
+    return mapPage(rows, (row) => toBatteryReadView(row));
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<BatteryReadView> {

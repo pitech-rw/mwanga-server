@@ -11,6 +11,7 @@ import { CreateSwapDto } from './create-swap.dto.js';
 import { requireSwapper } from './require-swapper.js';
 import { isOpenSwapStatus } from './swap-state-machine.js';
 import { UpdateSwapDto } from './update-swap.dto.js';
+import { listPage, mapPage, type Page, type PageRequest } from '../pagination/pagination.js';
 
 @Injectable()
 export class SwapsService {
@@ -20,18 +21,18 @@ export class SwapsService {
     return buildSwapReadQuery(this.prisma.db);
   }
 
-  async findAll(ctx: ReadScopeContext): Promise<SwapReadView[]> {
+  async findAll(ctx: ReadScopeContext, page: PageRequest | null = null): Promise<Page<SwapReadView>> {
     const scope = swapReadScope(ctx);
-    const ordered = this.swapReadQuery().orderBy((swap) => swap.createdAt.desc());
+    const query = this.swapReadQuery();
 
     const rows =
       scope.mode === 'unrestricted'
-        ? await ordered.all()
+        ? await listPage(query, page)
         : scope.mode === 'rider'
-          ? await ordered.where({ userId: scope.userId }).all()
-          : await ordered.where({ stationId: scope.stationId }).all();
+          ? await listPage(query.where({ userId: scope.userId }), page)
+          : await listPage(query.where({ stationId: scope.stationId }), page);
 
-    return rows.map((row) => toSwapReadView(row));
+    return mapPage(rows, (row) => toSwapReadView(row));
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<SwapReadView> {

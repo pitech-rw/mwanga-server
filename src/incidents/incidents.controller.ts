@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Res } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
@@ -22,6 +22,10 @@ import { IncidentsService } from './incidents.service.js';
 import { PostIncidentMessageDto } from './post-incident-message.dto.js';
 import type { IncidentDetail } from './incidents.service.js';
 import type { Incident } from '../prisma/types.js';
+import type { Response } from 'express';
+import { ApiPaginatedOkResponse } from '../pagination/api-paginated-ok-response.decorator.js';
+import { PaginationQueryDto } from '../pagination/pagination.dto.js';
+import { sendPage, toPageRequest } from '../pagination/pagination.js';
 
 @ApiBearerAuth('JWT-auth')
 @ApiTags('Incidents')
@@ -36,9 +40,13 @@ export class IncidentsController {
   @Get()
   @RequirePermissions(PERMISSIONS.incidents.read)
   @ApiOperation({ summary: 'List battery incidents (scoped)' })
-  @ApiOkResponse({ description: 'Incidents' })
-  findAll(@CurrentUser() user: AuthenticatedUser): Promise<Incident[]> {
-    return this.incidentsService.findAll(this.readCtx(user));
+  @ApiPaginatedOkResponse('Incidents')
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Incident[]> {
+    return sendPage(res, await this.incidentsService.findAll(this.readCtx(user), toPageRequest(query)));
   }
 
   @Get(':id')

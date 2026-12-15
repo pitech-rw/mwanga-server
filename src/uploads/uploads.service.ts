@@ -6,6 +6,7 @@ import { extname, join } from 'node:path';
 import { apiBadRequest } from '../errors/api-error.js';
 import { UploadsCodes } from '../errors/codes.js';
 import {
+  assertStorageConfigured,
   buildPublicObjectUrl,
   getObjectStorageS3Client,
   getPublicBaseUrl,
@@ -31,6 +32,8 @@ export class UploadsService implements OnModuleInit {
   private readonly logger = new Logger(UploadsService.name);
 
   onModuleInit(): void {
+    // Throws on a missing or partial R2 config, which aborts startup instead of degrading to local disk.
+    assertStorageConfigured();
     logStorageModeOnce();
   }
 

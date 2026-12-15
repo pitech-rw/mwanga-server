@@ -44,6 +44,52 @@ export function getStorageMode(): 'r2' | 'local' {
   return 'local';
 }
 
+/**
+ * Startup check: fail fast rather than silently storing images on local disk. Local files are lost
+ * whenever the container is replaced, and only the replica that wrote a file can serve it.
+ *
+ * - Partly configured R2 (some variables set, others missing): always an error, in any environment.
+ * - No R2 in production: an error unless `ALLOW_LOCAL_UPLOADS=true` opts in (single host with a
+ *   persistent `uploads/` volume).
+ */
+export function assertStorageConfigured(): 'r2' | 'local' {
+  const names = STORAGE_SUFFIXES.map(resolveStorageEnvName);
+  const missing = STORAGE_SUFFIXES.filter((suffix) => !resolveStorageEnv(suffix)).map(resolveStorageEnvName);
+
+  if (missing.length > 0 && missing.length < STORAGE_SUFFIXES.length) {
+    throw new Error(
+      `Object storage is partly configured: missing ${missing.join(', ')}. ` +
+        `Set all of ${names.join(', ')}, or none of them to store images on local disk.`,
+    );
+  }
+
+  if (missing.length === 0) {
+    const settings = getStorageSettings();
+    assertUrl(resolveStorageEnvName('STORAGE_BUCKET'), settings.bucketUrl!);
+    parseStorageBucketUrl(settings.bucketUrl!);
+    assertUrl(resolveStorageEnvName('STORAGE_PUBLIC_BASE_URL'), settings.publicBaseUrl!);
+    return 'r2';
+  }
+
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_LOCAL_UPLOADS?.trim() !== 'true') {
+    throw new Error(
+      `Object storage (R2) is not configured. In production, images on local disk are lost when the ` +
+        `container is replaced and only the replica that saved them can serve them. ` +
+        `Set ${names.join(', ')}, or set ALLOW_LOCAL_UPLOADS=true to accept local disk on a single host.`,
+    );
+  }
+
+  return 'local';
+}
+
+function assertUrl(name: string, value: string): void {
+  try {
+    new URL(value);
+  } catch {
+    throw new Error(`${name} must be an absolute URL, got "${value}"`);
+  }
+}
+
 let storageModeLogged = false;
 
 export function logStorageModeOnce(): void {

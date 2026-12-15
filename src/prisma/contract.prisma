@@ -473,6 +473,8 @@ model SwapTransaction {
   paymentReference  String?
   notes             String?
   batteryPercentagePhotoUrl String @default("")
+  /// Client key from POST /swaps/assign, scoped `<actorUserId>:<key>`: a retried assign replays this swap.
+  idempotencyKey    String?       @unique
   assignedAt        DateTime?
   completedAt       DateTime?
   failedAt          DateTime?

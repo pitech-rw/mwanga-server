@@ -72,4 +72,15 @@ export class AssignBatteryDto {
   @Min(0)
   @Max(100)
   incomingSoc: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Client-generated key (e.g. a UUID) for this assign attempt. Send the same key when retrying after a timeout: the original swap is returned instead of `swaps.swapAlreadyInProgress`. Reusing a key for a different rider, bike, station or pack is `409`.',
+    maxLength: 64,
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  idempotencyKey?: string;
 }

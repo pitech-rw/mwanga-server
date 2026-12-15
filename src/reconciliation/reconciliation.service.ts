@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { param } from '@prisma/orm-postgres/relational-core/expression';
 import { fromCents, toCents } from '../ledger/money.js';
 import { DEFAULT_REVENUE_ACCOUNT_CODE, TAX_PAYABLE_ACCOUNT_CODE } from '../ledger/ledger.types.js';
 import { PrismaService } from '../prisma.service.js';
@@ -6,50 +7,73 @@ import type { ReconciliationRangeQueryDto } from './reconciliation-range.dto.js'
 
 type AccountKind = 'wallet' | 'company' | 'revenue';
 
-function signed(direction: string, amount: unknown): number {
-  return (direction === 'credit' ? 1 : -1) * toCents(amount as string);
+const TIMESTAMPTZ = { codecId: 'pg/timestamptz-date@1' } as const;
+const INT4 = { codecId: 'pg/int4@1' } as const;
+
+/** Postgres can't hold JS's extreme dates, so an open end is a far-off timestamp instead. */
+const RANGE_MIN = new Date('0001-01-01T00:00:00Z');
+const RANGE_MAX = new Date('9999-12-31T00:00:00Z');
+
+/** `[from, to)` as timestamp parameters; a missing end is unbounded. */
+function rangeParams(range: ReconciliationRangeQueryDto) {
+  return {
+    from: param(range.from ? new Date(range.from) : RANGE_MIN, TIMESTAMPTZ),
+    to: param(range.to ? new Date(range.to) : RANGE_MAX, TIMESTAMPTZ),
+  };
 }
 
-function inRange(date: Date, range: ReconciliationRangeQueryDto): boolean {
-  if (range.from && date < new Date(range.from)) {
-    return false;
-  }
-  if (range.to && date >= new Date(range.to)) {
-    return false;
-  }
-  return true;
-}
-
+/**
+ * Reconciliation reports. Sums run in Postgres (GROUP BY), so memory and response time stay flat as
+ * the ledger grows: only per-account, per-kind or per-day totals cross the wire, never ledger lines.
+ */
 @Injectable()
 export class ReconciliationService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private get db() {
+    return this.prisma.db;
+  }
 
   private get orm() {
     return this.prisma.db.orm.public;
   }
 
   async summary() {
-    const [lines, wallets, companies, revenues] = await Promise.all([
-      this.orm.LedgerLine.all(),
+    const [netRows, unbalancedRows, wallets, companies, revenues] = await Promise.all([
+      // Every account kind uses the same sign: credit increases the cached balance, debit decreases it.
+      this.db.query(
+        this.db.raw.sql`
+          SELECT CASE
+                   WHEN l."walletId" IS NOT NULL THEN 'wallet'
+                   WHEN l."companyAccountId" IS NOT NULL THEN 'company'
+                   ELSE 'revenue'
+                 END AS "kind",
+                 COALESCE(l."walletId", l."companyAccountId", l."revenueAccountId") AS "id",
+                 SUM(CASE WHEN l."direction" = 'credit' THEN l."amount" ELSE -l."amount" END) AS "net"
+            FROM "public"."LedgerLine" l
+           GROUP BY 1, 2`
+          .returnsRow({ kind: 'pg/text@1', id: 'pg/int4@1', net: 'pg/numeric@1' })
+          .build(),
+      ),
+      this.db.query(
+        this.db.raw.sql`
+          SELECT l."transactionId" AS "transactionId",
+                 COALESCE(SUM(l."amount") FILTER (WHERE l."direction" = 'debit'), 0) AS "debit",
+                 COALESCE(SUM(l."amount") FILTER (WHERE l."direction" = 'credit'), 0) AS "credit"
+            FROM "public"."LedgerLine" l
+           GROUP BY l."transactionId"
+          HAVING COALESCE(SUM(l."amount") FILTER (WHERE l."direction" = 'debit'), 0)
+              <> COALESCE(SUM(l."amount") FILTER (WHERE l."direction" = 'credit'), 0)
+           ORDER BY l."transactionId"`
+          .returnsRow({ transactionId: 'pg/int4@1', debit: 'pg/numeric@1', credit: 'pg/numeric@1' })
+          .build(),
+      ),
       this.orm.Wallet.all(),
       this.orm.CompanyAccount.all(),
       this.orm.RevenueAccount.all(),
     ]);
 
-    // Every account kind uses the same sign: credit increases the cached balance, debit decreases it.
-    const net = new Map<string, number>();
-    const perTx = new Map<number, { debit: number; credit: number }>();
-    for (const line of lines) {
-      const kind: AccountKind =
-        line.walletId != null ? 'wallet' : line.companyAccountId != null ? 'company' : 'revenue';
-      const id = (line.walletId ?? line.companyAccountId ?? line.revenueAccountId)!;
-      const key = `${kind}:${id}`;
-      net.set(key, (net.get(key) ?? 0) + signed(line.direction, line.amount));
-
-      const totals = perTx.get(line.transactionId) ?? { debit: 0, credit: 0 };
-      totals[line.direction] += toCents(line.amount);
-      perTx.set(line.transactionId, totals);
-    }
+    const net = new Map<string, number>(netRows.map((row) => [`${row.kind}:${row.id}`, toCents(row.net)]));
 
     const accounts = [
       ...wallets.map((w) => ({
@@ -74,7 +98,7 @@ export class ReconciliationService {
         cached: toCents(r.balance),
       })),
     ].map((account) => {
-      const ledger = net.get(`${account.kind}:${account.id}`) ?? 0;
+      const ledger = net.get(`${account.kind satisfies AccountKind}:${account.id}`) ?? 0;
       return {
         ...account,
         cached: fromCents(account.cached),
@@ -83,9 +107,11 @@ export class ReconciliationService {
       };
     });
 
-    const unbalancedTransactions = [...perTx.entries()]
-      .filter(([, t]) => t.debit !== t.credit)
-      .map(([transactionId, t]) => ({ transactionId, debit: fromCents(t.debit), credit: fromCents(t.credit) }));
+    const unbalancedTransactions = unbalancedRows.map((row) => ({
+      transactionId: row.transactionId,
+      debit: fromCents(toCents(row.debit)),
+      credit: fromCents(toCents(row.credit)),
+    }));
 
     const driftTotal = accounts.reduce((sum, a) => sum + toCents(a.drift), 0);
     const ledgerTotal = accounts.reduce((sum, a) => sum + toCents(a.ledger), 0);
@@ -114,38 +140,56 @@ export class ReconciliationService {
       throw new NotFoundException(`Agent ${agentId} has no float wallet`);
     }
 
-    const [lines, receipts] = await Promise.all([
-      this.orm.LedgerLine.where({ walletId: agent.wallet.id }).all(),
-      this.orm.AgentTopUpReceipt.where({ agentId }).all(),
+    const { from, to } = rangeParams(range);
+    const [movements, receiptTotals] = await Promise.all([
+      this.db.query(
+        this.db.raw.sql`
+          SELECT t."kind"::text AS "kind",
+                 l."direction"::text AS "direction",
+                 SUM(l."amount") AS "total"
+            FROM "public"."LedgerLine" l
+            JOIN "public"."LedgerTransaction" t ON t."id" = l."transactionId"
+           WHERE l."walletId" = ${param(agent.wallet.id, INT4)}
+             AND t."createdAt" >= ${from}
+             AND t."createdAt" < ${to}
+           GROUP BY 1, 2`
+          .returnsRow({ kind: 'pg/text@1', direction: 'pg/text@1', total: 'pg/numeric@1' })
+          .build(),
+      ),
+      this.db
+        .query(
+          this.db.raw.sql`
+            SELECT COUNT(*)::int AS "count",
+                   COALESCE(SUM(r."cashCollected"), 0) AS "cash",
+                   COALESCE(SUM(r."walletCredit"), 0) AS "credit",
+                   COALESCE(SUM(r."discountAmount"), 0) AS "promo"
+              FROM "public"."AgentTopUpReceipt" r
+             WHERE r."agentId" = ${param(agentId, INT4)}
+               AND r."createdAt" >= ${from}
+               AND r."createdAt" < ${to}`
+            .returnsRow({ count: 'pg/int4@1', cash: 'pg/numeric@1', credit: 'pg/numeric@1', promo: 'pg/numeric@1' })
+            .build(),
+        )
+        .first(),
     ]);
-
-    const txIds = [...new Set(lines.map((l) => l.transactionId))];
-    const txs = (
-      await Promise.all(txIds.map((id) => this.orm.LedgerTransaction.first({ id })))
-    ).filter((t) => t != null);
-    const txById = new Map(txs.map((t) => [t.id, t]));
 
     let floatBought = 0;
     let cashCollected = 0;
     let other = 0;
-    for (const line of lines) {
-      const tx = txById.get(line.transactionId);
-      if (!tx || !inRange(tx.createdAt, range)) {
-        continue;
-      }
-      if (tx.kind === 'float_topup') {
-        floatBought += toCents(line.amount);
-      } else if (tx.kind === 'agent_topup') {
-        cashCollected += toCents(line.amount);
+    for (const row of movements) {
+      const cents = toCents(row.total);
+      if (row.kind === 'float_topup') {
+        floatBought += cents;
+      } else if (row.kind === 'agent_topup') {
+        cashCollected += cents;
       } else {
-        other += signed(line.direction, line.amount);
+        other += row.direction === 'credit' ? cents : -cents;
       }
     }
 
-    const scoped = receipts.filter((r) => inRange(r.createdAt, range));
-    const receiptCash = scoped.reduce((s, r) => s + toCents(r.cashCollected), 0);
-    const walletCredit = scoped.reduce((s, r) => s + toCents(r.walletCredit), 0);
-    const promo = scoped.reduce((s, r) => s + toCents(r.discountAmount), 0);
+    const receiptCash = toCents(receiptTotals?.cash ?? 0);
+    const walletCredit = toCents(receiptTotals?.credit ?? 0);
+    const promo = toCents(receiptTotals?.promo ?? 0);
     const onHand = toCents(agent.wallet.balance);
     const unrangedBought = !range.from && !range.to;
 
@@ -159,7 +203,7 @@ export class ReconciliationService {
       promoAbsorbedByCompany: fromCents(promo),
       otherMovements: fromCents(other),
       floatOnHand: fromCents(onHand),
-      receiptCount: scoped.length,
+      receiptCount: receiptTotals?.count ?? 0,
       // Receipts (what the agent was told to collect) must equal what left the agent float.
       receiptsMatchLedger: receiptCash === cashCollected,
       // Only meaningful over the full history (no range).
@@ -168,67 +212,85 @@ export class ReconciliationService {
   }
 
   async swapRevenue(range: ReconciliationRangeQueryDto) {
-    const [txs, swaps] = await Promise.all([
-      this.orm.LedgerTransaction.include('lines').all(),
-      this.orm.SwapTransaction.all(),
+    const [revenue, tax] = await Promise.all([
+      this.orm.RevenueAccount.where({ code: DEFAULT_REVENUE_ACCOUNT_CODE }).first(),
+      this.orm.RevenueAccount.where({ code: TAX_PAYABLE_ACCOUNT_CODE }).first(),
     ]);
-    const revenue = await this.orm.RevenueAccount.where({ code: DEFAULT_REVENUE_ACCOUNT_CODE }).first();
-    const tax = await this.orm.RevenueAccount.where({ code: TAX_PAYABLE_ACCOUNT_CODE }).first();
+    // No such account: match no line (ids are positive).
+    const revenueId = param(revenue?.id ?? -1, INT4);
+    const taxId = param(tax?.id ?? -1, INT4);
+    const { from, to } = rangeParams(range);
+
+    const [dayRows, mismatchRows] = await Promise.all([
+      this.db.query(
+        this.db.raw.sql`
+          SELECT to_char(t."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "date",
+                 t."kind"::text AS "kind",
+                 COUNT(DISTINCT t."id")::int AS "count",
+                 COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${revenueId}), 0) AS "revenue",
+                 COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${taxId}), 0) AS "vat"
+            FROM "public"."LedgerTransaction" t
+            LEFT JOIN "public"."LedgerLine" l ON l."transactionId" = t."id"
+           WHERE t."kind" IN ('swap_fee', 'swap_refund')
+             AND t."createdAt" >= ${from}
+             AND t."createdAt" < ${to}
+           GROUP BY 1, 2
+           ORDER BY 1`
+          .returnsRow({
+            date: 'pg/text@1',
+            kind: 'pg/text@1',
+            count: 'pg/int4@1',
+            revenue: 'pg/numeric@1',
+            vat: 'pg/numeric@1',
+          })
+          .build(),
+      ),
+      // Over all history, not the range: a swap marked paid with no fee transaction (or the reverse).
+      this.db.query(
+        this.db.raw.sql`
+          SELECT s."id" AS "swapId",
+                 s."status"::text AS "status",
+                 s."paymentStatus"::text AS "paymentStatus",
+                 s."fee" AS "fee",
+                 f."swapId" IS NOT NULL AS "hasFeeLedgerTransaction"
+            FROM "public"."SwapTransaction" s
+            LEFT JOIN (
+                   SELECT DISTINCT t."swapTransactionId" AS "swapId"
+                     FROM "public"."LedgerTransaction" t
+                    WHERE t."kind" = 'swap_fee' AND t."swapTransactionId" IS NOT NULL
+                 ) f ON f."swapId" = s."id"
+           WHERE ((s."paymentStatus" = 'reversed' OR (s."paymentStatus" = 'captured' AND s."fee" > 0))
+                  AND f."swapId" IS NULL)
+              OR (s."paymentStatus" = 'pending' AND f."swapId" IS NOT NULL)
+           ORDER BY s."id"`
+          .returnsRow({
+            swapId: 'pg/int4@1',
+            status: 'pg/text@1',
+            paymentStatus: 'pg/text@1',
+            fee: 'pg/numeric@1',
+            hasFeeLedgerTransaction: 'pg/bool@1',
+          })
+          .build(),
+      ),
+    ]);
 
     const days = new Map<
       string,
       { captured: number; vat: number; refunded: number; refundedVat: number; swaps: number; refunds: number }
     >();
-    const bucket = (date: Date) => {
-      const key = date.toISOString().slice(0, 10);
-      const row = days.get(key) ?? { captured: 0, vat: 0, refunded: 0, refundedVat: 0, swaps: 0, refunds: 0 };
-      days.set(key, row);
-      return row;
-    };
-
-    const feeTxSwapIds = new Set<number>();
-    for (const tx of txs) {
-      if (tx.kind !== 'swap_fee' && tx.kind !== 'swap_refund') {
-        continue;
-      }
-      if (tx.kind === 'swap_fee' && tx.swapTransactionId != null) {
-        feeTxSwapIds.add(tx.swapTransactionId);
-      }
-      if (!inRange(tx.createdAt, range)) {
-        continue;
-      }
-      const row = bucket(tx.createdAt);
-      const revenueCents = tx.lines
-        .filter((l) => l.revenueAccountId === revenue?.id)
-        .reduce((s, l) => s + toCents(l.amount), 0);
-      const vatCents = tx.lines
-        .filter((l) => tax != null && l.revenueAccountId === tax.id)
-        .reduce((s, l) => s + toCents(l.amount), 0);
-      if (tx.kind === 'swap_fee') {
-        row.captured += revenueCents;
-        row.vat += vatCents;
-        row.swaps += 1;
+    for (const row of dayRows) {
+      const day = days.get(row.date) ?? { captured: 0, vat: 0, refunded: 0, refundedVat: 0, swaps: 0, refunds: 0 };
+      days.set(row.date, day);
+      if (row.kind === 'swap_fee') {
+        day.captured += toCents(row.revenue);
+        day.vat += toCents(row.vat);
+        day.swaps += row.count;
       } else {
-        row.refunded += revenueCents;
-        row.refundedVat += vatCents;
-        row.refunds += 1;
+        day.refunded += toCents(row.revenue);
+        day.refundedVat += toCents(row.vat);
+        day.refunds += row.count;
       }
     }
-
-    const mismatches = swaps
-      .filter((swap) => {
-        const hasFeeTx = feeTxSwapIds.has(swap.id);
-        const paidFee = swap.paymentStatus === 'captured' && Number(swap.fee) > 0;
-        const wasPaid = swap.paymentStatus === 'reversed' || paidFee;
-        return (wasPaid && !hasFeeTx) || (hasFeeTx && swap.paymentStatus === 'pending');
-      })
-      .map((swap) => ({
-        swapId: swap.id,
-        status: swap.status,
-        paymentStatus: swap.paymentStatus,
-        fee: Number(swap.fee),
-        hasFeeLedgerTransaction: feeTxSwapIds.has(swap.id),
-      }));
 
     const daily = [...days.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -243,6 +305,14 @@ export class ReconciliationService {
         netRevenue: fromCents(d.captured - d.refunded),
         netVat: fromCents(d.vat - d.refundedVat),
       }));
+
+    const mismatches = mismatchRows.map((row) => ({
+      swapId: row.swapId,
+      status: row.status,
+      paymentStatus: row.paymentStatus,
+      fee: Number(row.fee),
+      hasFeeLedgerTransaction: row.hasFeeLedgerTransaction,
+    }));
 
     return {
       range: { from: range.from ?? null, to: range.to ?? null },

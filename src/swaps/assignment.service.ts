@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { apiBadRequest } from '../errors/api-error.js';
 import {
   calculateSwapFeeAtAssign,
@@ -43,6 +43,41 @@ type SwapCustody = {
   oldBatteryId: number | null;
   newBatteryId: number | null;
 };
+
+/** Response of POST /swaps/assign; also rebuilt from the stored swap when an idempotent retry replays it. */
+function toAssignResult(
+  swap: SwapTransaction,
+  station: { id: number; code: string },
+  pack: { id: number; serialNumber: string; soc: number | null; soh: number | null },
+  currency: string,
+) {
+  const feeQuoteAtAssign = calculateSwapFeeAtAssign(
+    swap.incomingSoc ?? 0,
+    swap.fullBatteryFee != null ? Number(swap.fullBatteryFee) : undefined,
+  );
+  return {
+    assignment: {
+      swapId: swap.id,
+      userId: swap.userId,
+      bikeId: swap.bikeId,
+      stationId: station.id,
+      batteryId: pack.id,
+      serialNumber: pack.serialNumber,
+      status: swap.status,
+      soc: pack.soc,
+      soh: pack.soh,
+      stationCode: station.code,
+      cardId: swap.cardId,
+      feeQuote: {
+        ...feeQuoteAtAssign,
+        currency,
+      },
+    },
+    swap: toSwapOperateView(swap),
+  };
+}
+
+type AssignBatteryResult = ReturnType<typeof toAssignResult>;
 
 @Injectable()
 export class AssignmentService {
@@ -124,7 +159,80 @@ export class AssignmentService {
     return normalized;
   }
 
-  async assignBattery(dto: AssignBatteryDto, actor: AuthenticatedUser) {
+  /** Keys are namespaced per actor so one operator can never replay (or read) another's swap. */
+  private scopeIdempotencyKey(actor: AuthenticatedUser, key: string | undefined): string | undefined {
+    const trimmed = key?.trim();
+    return trimmed ? `${actor.sub}:${trimmed}` : undefined;
+  }
+
+  /**
+   * Assign is idempotent per `dto.idempotencyKey`: a retry (e.g. after a mobile timeout) returns the
+   * swap the first attempt created instead of `swapAlreadyInProgress`.
+   */
+  async assignBattery(dto: AssignBatteryDto, actor: AuthenticatedUser): Promise<AssignBatteryResult> {
+    const scopedKey = this.scopeIdempotencyKey(actor, dto.idempotencyKey);
+
+    const existing = scopedKey ? await this.replayAssign(scopedKey, dto, actor) : null;
+    if (existing) {
+      return existing;
+    }
+
+    try {
+      return await this.assignOnce(dto, actor, scopedKey);
+    } catch (error) {
+      // Concurrent retries with one key: the loser blocks on the bike lock, then sees the winner's open
+      // swap (or hits the unique index). Return the winner's result.
+      if (scopedKey) {
+        const raced = await this.replayAssign(scopedKey, dto, actor);
+        if (raced) {
+          return raced;
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async replayAssign(
+    scopedKey: string,
+    dto: AssignBatteryDto,
+    actor: AuthenticatedUser,
+  ): Promise<AssignBatteryResult | null> {
+    return this.prisma.db.transaction(async (tx) => {
+      const swap = await tx.orm.public.SwapTransaction.first({ idempotencyKey: scopedKey });
+      if (!swap) {
+        return null;
+      }
+      this.assertStationScope(actor, swap.stationId);
+
+      const pack = swap.newBatteryId != null ? await tx.orm.public.Battery.first({ id: swap.newBatteryId }) : null;
+      const sameRequest =
+        swap.userId === dto.userId &&
+        swap.bikeId === dto.bikeId &&
+        swap.stationId === dto.stationId &&
+        swap.cardId === dto.cardId &&
+        swap.incomingSoc === dto.incomingSoc &&
+        pack != null &&
+        pack.serialNumber.toLowerCase() === dto.outgoingBatterySerialNumber.trim().toLowerCase();
+      if (!sameRequest) {
+        throw new ConflictException('Idempotency key was already used for a different swap');
+      }
+
+      const station = await tx.orm.public.Station.first({ id: swap.stationId });
+      const payer = await tx.orm.public.User.first({ id: swap.userId });
+      if (!station || !payer) {
+        throw new NotFoundException(`Swap transaction with id ${swap.id} is missing its station or rider`);
+      }
+      const wallet = await resolvePayerWallet(tx, payer);
+
+      return toAssignResult(swap, station, pack, wallet.currency);
+    });
+  }
+
+  private async assignOnce(
+    dto: AssignBatteryDto,
+    actor: AuthenticatedUser,
+    scopedKey: string | undefined,
+  ): Promise<AssignBatteryResult> {
     this.assertStationScope(actor, dto.stationId);
     const swapperId = this.resolveSwapperId(actor, dto.swapperId);
     await requireSwapper(this.prisma, swapperId);
@@ -191,7 +299,8 @@ export class AssignmentService {
     }
 
     const fullBatteryFee = getSwapFullBatteryFee();
-    const feeQuoteAtAssign = calculateSwapFeeAtAssign(dto.incomingSoc, fullBatteryFee);
+    // Fails fast on a bad rate or SOC before any lock is taken; the response re-derives it from the swap.
+    calculateSwapFeeAtAssign(dto.incomingSoc, fullBatteryFee);
     // Worst case = outgoing pack at 100%: rider must be able to pay it before we hand over a pack.
     const worstCaseFee = calculateSwapFeeFromSoc(dto.incomingSoc, 100, fullBatteryFee).fee;
 
@@ -245,6 +354,7 @@ export class AssignmentService {
         walletBalanceAfter: asNumeric(payerWallet.balance),
         notes: dto.notes ?? 'Manual assignment',
         batteryPercentagePhotoUrl: '',
+        ...(scopedKey ? { idempotencyKey: scopedKey } : {}),
         ...statusTimestampsForTransition('assigned', assignedAt),
       });
 
@@ -268,26 +378,7 @@ export class AssignmentService {
       return { swap: created, availableBattery: shelfPack, walletCurrency: payerWallet.currency };
     });
 
-    return {
-      assignment: {
-        swapId: swap.id,
-        userId: rider.id,
-        bikeId: bike.id,
-        stationId: station.id,
-        batteryId: availableBattery.id,
-        serialNumber: availableBattery.serialNumber,
-        status: swap.status,
-        soc: availableBattery.soc,
-        soh: availableBattery.soh,
-        stationCode: station.code,
-        cardId: card.id,
-        feeQuote: {
-          ...feeQuoteAtAssign,
-          currency: walletCurrency,
-        },
-      },
-      swap: toSwapOperateView(swap),
-    };
+    return toAssignResult(swap, station, availableBattery, walletCurrency);
   }
 
   async uploadBatteryPercentagePhoto(
@@ -309,8 +400,11 @@ export class AssignmentService {
       apiBadRequest(SwapsCodes.swapPhotoInvalidState);
     }
 
-    // Once the fee is finalized only an admin may re-do it (prevents quiet fee edits).
-    if (loaded.outgoingSoc != null && !actor.adminBypass) {
+    // Once the fee is finalized only an admin may re-do it (prevents quiet fee edits). A non-admin
+    // resend with the same outgoing SOC is a retry of the step that already succeeded: replay it.
+    const isRetry = (swap: { outgoingSoc: number | null }) =>
+      swap.outgoingSoc != null && !actor.adminBypass && swap.outgoingSoc === outgoingSoc;
+    if (loaded.outgoingSoc != null && !actor.adminBypass && !isRetry(loaded)) {
       apiBadRequest(SwapsCodes.feeLocked);
     }
 
@@ -335,16 +429,37 @@ export class AssignmentService {
       loaded.fullBatteryFee != null ? Number(loaded.fullBatteryFee) : undefined,
     );
 
+    const toResult = (swap: SwapTransaction, currency: string): SwapBatteryPercentageResult => ({
+      swap: toSwapOperateView(swap),
+      feeQuote: {
+        ...feeQuote,
+        currency,
+        feeFinalized: true as const,
+      },
+    });
+
+    if (isRetry(loaded)) {
+      const currency = await this.prisma.db.transaction(async (tx) => {
+        const payer = await tx.orm.public.User.first({ id: loaded.userId });
+        const wallet = payer ? await resolvePayerWallet(tx, payer) : null;
+        if (!wallet) {
+          apiBadRequest(SwapsCodes.riderWalletMissing);
+        }
+        return wallet.currency;
+      });
+      return toResult(loaded, currency);
+    }
+
     const { path } = await this.uploadsService.saveSwapVerificationPhoto(file);
 
     const previous = loaded.batteryPercentagePhotoUrl;
 
-    const { updated, currency } = await this.prisma.db.transaction(async (tx) => {
+    const { updated, currency, replayed } = await this.prisma.db.transaction(async (tx) => {
       const locked = await tx.orm.public.SwapTransaction.where({ id: swapId }).forNoKeyUpdate().first();
       if (!locked || locked.status !== 'assigned') {
         apiBadRequest(SwapsCodes.swapPhotoInvalidState);
       }
-      if (locked.outgoingSoc != null && !actor.adminBypass) {
+      if (locked.outgoingSoc != null && !actor.adminBypass && !isRetry(locked)) {
         apiBadRequest(SwapsCodes.feeLocked);
       }
 
@@ -352,6 +467,11 @@ export class AssignmentService {
       const wallet = payer ? await resolvePayerWallet(tx, payer) : null;
       if (!wallet) {
         apiBadRequest(SwapsCodes.riderWalletMissing);
+      }
+
+      // A concurrent duplicate won the lock first: keep its photo and fee.
+      if (isRetry(locked)) {
+        return { updated: locked, currency: wallet.currency, replayed: true };
       }
 
       const row = await tx.orm.public.SwapTransaction.where({ id: swapId }).update({
@@ -377,19 +497,16 @@ export class AssignmentService {
         details: `Verification photo and outgoing SOC ${outgoingSoc}% stored for swap ${swapId}; fee ${feeQuote.fee}`,
       });
 
-      return { updated: row, currency: wallet.currency };
+      return { updated: row, currency: wallet.currency, replayed: false };
     });
 
-    this.uploadsService.replaceStoredImageUrl(previous, path);
+    if (replayed) {
+      this.uploadsService.deleteStoredImageUrlBestEffort(path);
+    } else {
+      this.uploadsService.replaceStoredImageUrl(previous, path);
+    }
 
-    return {
-      swap: toSwapOperateView(updated),
-      feeQuote: {
-        ...feeQuote,
-        currency,
-        feeFinalized: true as const,
-      },
-    };
+    return toResult(updated, currency);
   }
 
   async completeSwap(
@@ -421,6 +538,12 @@ export class AssignmentService {
       const swap = await tx.orm.public.SwapTransaction.where({ id: swapId }).forNoKeyUpdate().first();
       if (!swap) {
         throw new NotFoundException(`Swap transaction with id ${swapId} not found`);
+      }
+
+      // Retry of a step that already succeeded (e.g. response lost on a flaky network): replay the
+      // result. Payment and custody already ran once under this same row lock, so nothing is redone.
+      if (swap.status === nextStatus) {
+        return toSwapOperateView(swap);
       }
 
       if (!canTransition(swap.status, nextStatus)) {

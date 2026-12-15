@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'12f96a217e29795ffe5fd75a44dd14c688cccda1bd6348bc2b0c6820a338d8ee'>;
+  StorageHashBase<'d2df5762e7403e00bae2f6dc4776f3144ff6de55575fa3afcd91f129398feadf'>;
 export type ExecutionHash =
   ExecutionHashBase<'9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5'>;
 export type ProfileHash =
@@ -927,6 +927,7 @@ export namespace Models {
     fee: FieldOutputTypes['public']['SwapTransaction']['fee'];
     fullBatteryFee: FieldOutputTypes['public']['SwapTransaction']['fullBatteryFee'];
     id: FieldOutputTypes['public']['SwapTransaction']['id'];
+    idempotencyKey: FieldOutputTypes['public']['SwapTransaction']['idempotencyKey'];
     incomingSoc: FieldOutputTypes['public']['SwapTransaction']['incomingSoc'];
     newBatteryId: FieldOutputTypes['public']['SwapTransaction']['newBatteryId'];
     notes: FieldOutputTypes['public']['SwapTransaction']['notes'];
@@ -3539,6 +3540,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly idempotencyKey: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly incomingSoc: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -3633,7 +3640,7 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [];
+              uniques: readonly [{ readonly columns: readonly ['idempotencyKey'] }];
               indexes: readonly [
                 {
                   readonly name: 'SwapTransaction_bikeId_idx_a4008bfd';
@@ -6746,6 +6753,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly idempotencyKey: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly incomingSoc: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -6945,6 +6956,7 @@ type ContractBase = Omit<
                 readonly fee: { readonly column: 'fee' };
                 readonly fullBatteryFee: { readonly column: 'fullBatteryFee' };
                 readonly id: { readonly column: 'id' };
+                readonly idempotencyKey: { readonly column: 'idempotencyKey' };
                 readonly incomingSoc: { readonly column: 'incomingSoc' };
                 readonly newBatteryId: { readonly column: 'newBatteryId' };
                 readonly notes: { readonly column: 'notes' };

@@ -4082,6 +4082,13 @@
                   "kind": "scalar"
                 }
               },
+              "idempotencyKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "incomingSoc": {
                 "nullable": true,
                 "type": {
@@ -4401,6 +4408,9 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "idempotencyKey": {
+                  "column": "idempotencyKey"
                 },
                 "incomingSoc": {
                   "column": "incomingSoc"
@@ -8672,6 +8682,11 @@
                   },
                   "nullable": false
                 },
+                "idempotencyKey": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "incomingSoc": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -8967,7 +8982,13 @@
                   "id"
                 ]
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "idempotencyKey"
+                  ]
+                }
+              ]
             },
             "User": {
               "checks": [
@@ -9871,7 +9892,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "12f96a217e29795ffe5fd75a44dd14c688cccda1bd6348bc2b0c6820a338d8ee"
+    "storageHash": "d2df5762e7403e00bae2f6dc4776f3144ff6de55575fa3afcd91f129398feadf"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

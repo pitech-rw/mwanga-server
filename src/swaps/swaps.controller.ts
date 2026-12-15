@@ -112,6 +112,8 @@ export class SwapsController {
       "The signed-in swapper is always the operator and must be assigned to `stationId`. `cardId` is the tapped card and must be the rider's active card. The rider wallet must cover the worst-case fee (outgoing pack at 100%) at assign time.",
       '',
       'Fee is `max(0, outgoingValue − incomingValue)` using `SWAP_FULL_BATTERY_FEE`. Client must not send `fee`.',
+      '',
+      '**Retries:** send an `idempotencyKey` (e.g. a UUID per assign attempt) and reuse it when retrying after a timeout: the original swap is returned instead of `swaps.swapAlreadyInProgress`. Reusing a key with a different rider, bike, station, card, pack or `incomingSoc` returns `409`.',
     ].join('\n'),
   })
   @ApiCreatedResponse({
@@ -134,7 +136,7 @@ export class SwapsController {
     operationId: 'swapsUploadBatteryPercentagePhoto',
     summary: 'Upload battery percentage verification photo for a swap',
     description:
-      'Required after assign and before **`completed`**. Multipart: `file` (image) and **`outgoingSoc`** (0–100, operator-read on installed pack / display). Finalizes `swap.fee` and `feeQuote` from the rate and incoming SOC frozen at assign. Allowed while swap status is **`assigned`**; once finalized only an admin may redo it (`swaps.feeLocked`). Stores `batteryPercentagePhotoUrl` under `swap-verification-photos`.',
+      'Required after assign and before **`completed`**. Multipart: `file` (image) and **`outgoingSoc`** (0–100, operator-read on installed pack / display). Finalizes `swap.fee` and `feeQuote` from the rate and incoming SOC frozen at assign. Allowed while swap status is **`assigned`**; once finalized only an admin may redo it (`swaps.feeLocked`). A non-admin resend with the same `outgoingSoc` is treated as a retry: the stored result is returned and the new file is discarded. Stores `batteryPercentagePhotoUrl` under `swap-verification-photos`.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: SwapBatteryPercentageUploadDto })
@@ -167,6 +169,7 @@ export class SwapsController {
       '`completed` requires the photo upload **and** finalized fee (`swaps.feeQuoteNotFinalized` if the photo step was skipped).',
       'On **`completed`** the fee is captured exactly once from the payer wallet (skipped when fee is 0); the ledger transaction id is stored in `paymentReference`.',
       '`failed` and `cancelled` do not require a photo, do not capture payment and return the reserved pack to the shelf.',
+      'Idempotent: repeating the action a swap is already in (e.g. a retried `completed`) returns the swap unchanged; the fee is never captured twice.',
     ].join('\n'),
   })
   @ApiParam({ name: 'id', type: Number, description: 'Swap transaction ID' })

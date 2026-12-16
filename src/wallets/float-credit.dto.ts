@@ -15,11 +15,11 @@ export class FloatCreditDto {
   @IsIn(FLOAT_FUNDING_METHODS)
   fundingMethod: FloatFundingMethodName;
 
-  @ValidateIf((dto: FloatCreditDto) => dto.fundingMethod !== 'cash')
+  /** Proof of payment: the bank or mobile-money transaction id, or the receipt number for cash. */
   @IsString()
   @MinLength(2)
   @MaxLength(120)
-  externalReference?: string;
+  externalReference: string;
 
   @ValidateIf((dto: FloatCreditDto) => dto.fundingMethod === 'mobile_money')
   @IsString()

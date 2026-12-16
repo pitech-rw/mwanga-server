@@ -18,7 +18,11 @@ import { presentSafeUser } from '../erasure/present-safe-user.js';
 import { isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { SafeUser, UserType } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
-import { assertMayManageAdminAccount, assertNotChangingOwnType } from './admin-account-guard.js';
+import {
+  assertMayManageAdminAccount,
+  assertMayManageUserTypes,
+  assertNotChangingOwnType,
+} from './admin-account-guard.js';
 import { assertUserActiveForAssignment } from './assert-user-active.js';
 import { CreateUserDto } from './create-user.dto.js';
 import type { RegisterRiderDto } from './register-rider.dto.js';
@@ -306,6 +310,7 @@ export class UsersService {
   /** `ctx` is the acting user; omitted only by self sign-up, which never creates admins. */
   async create(data: CreateUserDto, ctx?: ReadScopeContext): Promise<SafeUser> {
     assertMayManageAdminAccount(ctx, data.type === 'admin');
+    assertMayManageUserTypes(ctx, [data.type]);
     assertOwnerTypeInvariant(data.type as UserType, data.ownerId ?? null);
 
     if (data.type === 'rider' && data.ownerId != null) {
@@ -413,6 +418,7 @@ export class UsersService {
       throw new NotFoundException(`User with id ${id} not found`);
     }
     assertMayManageAdminAccount(ctx, existing.type === 'admin' || data.type === 'admin');
+    assertMayManageUserTypes(ctx, [existing.type, data.type]);
     assertNotChangingOwnType(ctx, id, existing.type, data.type);
 
     let roleId: number | undefined;

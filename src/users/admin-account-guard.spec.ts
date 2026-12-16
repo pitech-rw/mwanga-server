@@ -2,7 +2,11 @@ import { HttpException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
-import { assertMayManageAdminAccount, assertNotChangingOwnType } from './admin-account-guard.js';
+import {
+  assertMayManageAdminAccount,
+  assertMayManageUserTypes,
+  assertNotChangingOwnType,
+} from './admin-account-guard.js';
 
 const refusal = (fn: () => void) => {
   try {
@@ -62,5 +66,28 @@ describe('own account type', () => {
     expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', undefined))).toBeNull();
     expect(refusal(() => assertNotChangingOwnType(office, 1, 'office', 'office'))).toBeNull();
     expect(refusal(() => assertNotChangingOwnType(office, 2, 'rider', 'owner'))).toBeNull();
+  });
+});
+
+describe('sales manager user types', () => {
+  const sales = actor('sales_manager', false);
+
+  it('lets a sales manager create and edit buyer (owner) and rider accounts', () => {
+    expect(refusal(() => assertMayManageUserTypes(sales, ['owner']))).toBeNull();
+    expect(refusal(() => assertMayManageUserTypes(sales, ['rider', undefined]))).toBeNull();
+  });
+
+  it('refuses a sales manager any staff account, or turning a customer into staff', () => {
+    for (const types of [['office_manager'], ['sales_manager'], ['admin'], ['owner', 'office'], ['swapper', undefined]]) {
+      expect(refusal(() => assertMayManageUserTypes(sales, types))).toEqual({
+        status: 403,
+        code: 'users.customerAccountsOnly',
+      });
+    }
+  });
+
+  it('does not restrict other staff or admins', () => {
+    expect(refusal(() => assertMayManageUserTypes(actor('office', false), ['office_manager']))).toBeNull();
+    expect(refusal(() => assertMayManageUserTypes(actor('sales_manager', true), ['office']))).toBeNull();
   });
 });

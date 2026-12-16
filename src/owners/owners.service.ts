@@ -177,6 +177,12 @@ export class OwnersService {
   async remove(id: number, ctx: ReadScopeContext): Promise<OwnerReadView> {
     const existing = await this.findOne(id, ctx);
 
+    // Sales are commercial records (and ledger-backed); an owner who bought bikes stays on file.
+    const sale = await this.prisma.db.orm.public.Sale.where({ ownerId: id }).first();
+    if (sale) {
+      apiBadRequest(OwnersCodes.hasSales, { params: { saleNumber: sale.saleNumber } });
+    }
+
     const owner = await this.prisma.db.orm.public.Owner.where({ id }).delete();
 
     if (!owner) {

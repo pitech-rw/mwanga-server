@@ -6,6 +6,7 @@ export const STAFF_ERASURE_USER_TYPES = new Set<UserType>([
   'admin',
   'office',
   'office_manager',
+  'sales_manager',
   'swapper',
 ]);
 

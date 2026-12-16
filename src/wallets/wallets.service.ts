@@ -165,7 +165,7 @@ export class WalletsService {
         walletId: id,
         companyAccountId: dto.companyAccountId,
         amount: dto.amount,
-        externalReference: dto.fundingMethod === 'cash' ? undefined : dto.externalReference,
+        externalReference: dto.externalReference,
         fundingMethod: dto.fundingMethod,
         payerPhone: dto.fundingMethod === 'mobile_money' ? dto.payerPhone : undefined,
         actorUserId,

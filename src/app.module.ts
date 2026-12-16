@@ -26,6 +26,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { WarehousesModule } from './warehouses/warehouses.module.js';
 import { ErasureModule } from './erasure/erasure.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
+import { SalesModule } from './sales/sales.module.js';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { ReconciliationModule } from './reconciliation/reconciliation.module.js'
     UploadsModule,
     ErasureModule,
     ReconciliationModule,
+    SalesModule,
   ],
   controllers: [AppController],
   providers: [

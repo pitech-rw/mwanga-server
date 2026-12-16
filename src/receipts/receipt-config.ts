@@ -32,6 +32,10 @@ export function readReceiptSequencePrefix(): string {
   return process.env['RECEIPT_PREFIX'] ?? 'TU';
 }
 
+export function readSaleSequencePrefix(): string {
+  return process.env['SALE_PREFIX'] ?? 'SL';
+}
+
 export function readReceiptDefaultLocale(): ReceiptLocale {
   return parseReceiptLocale(process.env['RECEIPT_DEFAULT_LOCALE'], 'fr');
 }

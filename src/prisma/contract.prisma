@@ -9,6 +9,7 @@ enum UserType {
   owner
   rider
   viewer
+  sales_manager
 }
 
 model User {
@@ -56,6 +57,9 @@ model User {
   inventoryMovements  InventoryMovement[] @relation("InventoryMovementActor")
   erasureRequests     ErasureRequest[]    @relation("ErasureSubject")
   erasureApprovals    ErasureRequest[]    @relation("ErasureApprover")
+  salesAsManager      Sale[]              @relation("SalesManager")
+  salesAsRider        Sale[]              @relation("SaleRider")
+  salePaymentsReceived SalePayment[]      @relation("SalePaymentReceiver")
 }
 
 enum ErasureRequestStatus {
@@ -177,6 +181,8 @@ enum LedgerTransactionKind {
   swap_refund
   forfeiture
   adjustment
+  bike_sale_payment
+  bike_sale_refund
 }
 
 enum LedgerDirection {
@@ -222,6 +228,7 @@ model Owner {
   bikes      Bike[]
   riders     User[]  @relation("FleetRiders")
   topUpReceipts AgentTopUpReceipt[]
+  sales      Sale[]
 }
 
 model Agent {
@@ -258,6 +265,7 @@ model Bike {
   currentBattery Battery?        @relation("CurrentBattery", fields: [currentBatteryId], references: [id])
   transactions  SwapTransaction[]
   inventoryItem InventoryItem?
+  sales         Sale[]
 }
 
 model Warehouse {
@@ -349,12 +357,15 @@ model InventoryMovement {
   batteryId       Int?
   kind            InventoryMovementKind
   actorUserId     Int?
+  /// Sale whose handover produced this movement (issue_to_owner).
+  saleId          Int?
   details         String?
   createdAt       DateTime              @default(now())
 
   inventoryItem InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
   warehouse     Warehouse?     @relation(fields: [warehouseId], references: [id])
   actor         User?          @relation("InventoryMovementActor", fields: [actorUserId], references: [id])
+  sale          Sale?          @relation(fields: [saleId], references: [id])
 }
 
 model NfcCard {
@@ -436,6 +447,7 @@ model LedgerTransaction {
   swapTransaction  SwapTransaction?   @relation(fields: [swapTransactionId], references: [id])
   lines            LedgerLine[]
   agentTopUpReceipt AgentTopUpReceipt?
+  salePayment      SalePayment?
 }
 
 model LedgerLine {
@@ -625,4 +637,94 @@ model AgentTopUpReceipt {
   riderUser         User?             @relation("RiderTopUpReceipt", fields: [riderUserId], references: [id])
   owner             Owner?            @relation(fields: [ownerId], references: [id])
   wallet            Wallet            @relation(fields: [walletId], references: [id])
+}
+
+enum SaleStatus {
+  reserved
+  delivered
+  paid_off
+  cancelled
+}
+
+enum SalePaymentPlan {
+  full
+  instalment
+}
+
+enum InstalmentFrequency {
+  daily
+  weekly
+  monthly
+}
+
+enum SalePaymentMethod {
+  cash
+  mobile_money
+  bank_transfer
+  wallet
+}
+
+enum SalePaymentKind {
+  payment
+  refund
+}
+
+/// A bike sold to an owner. `reserved` holds a stock bike; handover issues it (see InventoryMovement.saleId).
+model Sale {
+  id                  Int                  @id @default(autoincrement())
+  saleNumber          String               @unique
+  ownerId             Int
+  bikeId              Int
+  salesManagerId      Int
+  /// Intended rider: a fleet rider of the owner, or the owner's own portal user (owner-operator).
+  riderUserId         Int?
+  paymentPlan         SalePaymentPlan
+  currency            String               @default("USD")
+  listPrice           Numeric(10, 2)
+  discountAmount      Numeric(10, 2)       @default(0)
+  totalPrice          Numeric(10, 2)
+  /// Paid before handover. Equals totalPrice on a `full` plan.
+  depositAmount       Numeric(10, 2)
+  instalmentAmount    Numeric(10, 2)?
+  instalmentFrequency InstalmentFrequency?
+  instalmentCount     Int?
+  firstDueDate        DateTime?
+  warrantyMonths      Int?
+  /// Net of refunds; kept in step with SalePayment rows.
+  amountPaid          Numeric(10, 2)       @default(0)
+  status              SaleStatus           @default(reserved)
+  notes               String?
+  cancelReason        String?
+  /// Client key from POST /sales, scoped `<actorUserId>:<key>`.
+  idempotencyKey      String?              @unique
+  handedOverAt        DateTime?
+  paidOffAt           DateTime?
+  cancelledAt         DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @onCreate(now()) @onUpdate(now())
+
+  owner        Owner               @relation(fields: [ownerId], references: [id])
+  bike         Bike                @relation(fields: [bikeId], references: [id])
+  salesManager User                @relation("SalesManager", fields: [salesManagerId], references: [id])
+  rider        User?               @relation("SaleRider", fields: [riderUserId], references: [id])
+  payments     SalePayment[]
+  movements    InventoryMovement[]
+}
+
+model SalePayment {
+  id                  Int               @id @default(autoincrement())
+  saleId              Int
+  kind                SalePaymentKind   @default(payment)
+  amount              Numeric(10, 2)
+  method              SalePaymentMethod
+  reference           String?
+  ledgerTransactionId Int               @unique
+  receivedById        Int
+  /// Client key, scoped `<actorUserId>:<key>`: a retried payment replays this row.
+  idempotencyKey      String?           @unique
+  createdAt           DateTime          @default(now())
+
+  sale              Sale              @relation(fields: [saleId], references: [id])
+  ledgerTransaction LedgerTransaction @relation(fields: [ledgerTransactionId], references: [id])
+  receivedBy        User              @relation("SalePaymentReceiver", fields: [receivedById], references: [id])
 }

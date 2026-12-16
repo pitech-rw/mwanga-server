@@ -2,7 +2,10 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import type { db as Db } from '../prisma/db.js';
 import { PrismaService } from '../prisma.service.js';
+import { SALE_NUMBER_SEQUENCE, TOP_UP_RECEIPT_SEQUENCE } from '../receipts/receipt-sequence.js';
 import {
+  BIKE_SALES_ACCOUNT_CODE,
+  BIKE_SALES_COLLECTIONS_ACCOUNT_CODE,
   COMPANY_FLOAT_SOURCE_REVENUE_CODE,
   DEFAULT_REVENUE_ACCOUNT_CODE,
   FORFEITED_BALANCES_ACCOUNT_CODE,
@@ -23,6 +26,8 @@ export const SYSTEM_LEDGER_ACCOUNTS: readonly { code: string; name: string; kind
   { code: PROMO_EXPENSE_ACCOUNT_CODE, name: 'Top-up Promotions', kind: 'expense' },
   { code: FORFEITED_BALANCES_ACCOUNT_CODE, name: 'Forfeited Balances', kind: 'revenue' },
   { code: COMPANY_FLOAT_SOURCE_REVENUE_CODE, name: 'Bank Deposits Clearing', kind: 'clearing' },
+  { code: BIKE_SALES_ACCOUNT_CODE, name: 'Bike Sales', kind: 'revenue' },
+  { code: BIKE_SALES_COLLECTIONS_ACCOUNT_CODE, name: 'Sales Collections Clearing', kind: 'clearing' },
 ];
 
 /** Creates missing system accounts and corrects their `kind`. Idempotent. */
@@ -46,15 +51,17 @@ export async function ensureSystemLedgerAccounts(client: typeof Db): Promise<str
   return created;
 }
 
-/** Receipt numbering row; created up-front so issuing a receipt never has to insert under contention. */
+/** Numbering rows (top-up receipts, sales); created up-front so issuing never has to insert under contention. */
 export async function ensureReceiptSequence(client: typeof Db): Promise<void> {
-  const row = await client.orm.public.ReceiptSequence.first({ id: 1 });
-  if (!row) {
-    await client.orm.public.ReceiptSequence.create({
-      id: 1,
-      prefix: process.env['RECEIPT_PREFIX'] ?? 'TU',
-      lastValue: 0,
-    });
+  for (const sequence of [TOP_UP_RECEIPT_SEQUENCE, SALE_NUMBER_SEQUENCE]) {
+    const row = await client.orm.public.ReceiptSequence.first({ id: sequence.id });
+    if (!row) {
+      await client.orm.public.ReceiptSequence.create({
+        id: sequence.id,
+        prefix: sequence.prefix(),
+        lastValue: 0,
+      });
+    }
   }
 }
 

@@ -71,6 +71,7 @@ export class SalesService {
       status: query.status,
       ownerId: scopedOwnerId ?? query.ownerId,
       salesManagerId: query.salesManagerId,
+      bikeId: query.bikeId,
     });
     const now = new Date();
 
@@ -159,7 +160,7 @@ export class SalesService {
         // Locking the stock row serialises two sales racing for the same bike.
         const stock = await tx.orm.public.InventoryItem.where({ bikeId: data.bikeId }).forNoKeyUpdate().first();
         if (!stock) {
-          apiBadRequest(SalesCodes.bikeNotInStock, { params: { plateNumber: bike.plateNumber } });
+          apiBadRequest(SalesCodes.bikeNotInStock, { params: { plateNumber: bike.plateNumber ?? bike.chassisNumber ?? String(bike.id) } });
         }
         const held = await tx.orm.public.Sale.where({ bikeId: data.bikeId, status: 'reserved' }).first();
         if (held) {

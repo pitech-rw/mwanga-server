@@ -5,20 +5,17 @@ export class ReceiveInventoryBikeDto {
   @IsInt()
   @Min(1)
   warehouseId: number;
-  @IsString()
-  @MinLength(2)
-  @MaxLength(40)
-  plateNumber: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(80)
-  chassisNumber?: string;
+  @MinLength(2)
+  @MaxLength(40)
+  plateNumber?: string;
 
   @IsString()
-  @MinLength(3)
-  @MaxLength(120)
-  serialNumber: string;
+  @MinLength(2)
+  @MaxLength(80)
+  chassisNumber: string;
 
   @IsString()
   @MinLength(2)

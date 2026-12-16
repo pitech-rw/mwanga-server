@@ -10,8 +10,8 @@ export type BatteryReadStationView = {
 
 export type BatteryReadBikeView = {
   id: number;
-  plateNumber: string;
-  serialNumber: string;
+  plateNumber: string | null;
+  serialNumber: string | null;
   model: string;
   userId: number | null;
   ownerId: number | null;

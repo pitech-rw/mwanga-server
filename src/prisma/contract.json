@@ -1690,14 +1690,14 @@
                 }
               },
               "plateNumber": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
               "serialNumber": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -7332,12 +7332,12 @@
                 "plateNumber": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
                 },
                 "serialNumber": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
                 },
                 "status": {
                   "codecId": "pg/text@1",
@@ -11371,7 +11371,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "841216967c41ef6879e61cfa9e1a822b1e76d45661deeaf2dd776fad8d403e74"
+    "storageHash": "0d2115286f9f0125c8670cb2b252826295a94b57d8f8539c2520eecfe37e1c96"
   },
   "execution": {
     "executionHash": "a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9",

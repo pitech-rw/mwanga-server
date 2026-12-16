@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'841216967c41ef6879e61cfa9e1a822b1e76d45661deeaf2dd776fad8d403e74'>;
+  StorageHashBase<'0d2115286f9f0125c8670cb2b252826295a94b57d8f8539c2520eecfe37e1c96'>;
 export type ExecutionHash =
   ExecutionHashBase<'a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9'>;
 export type ProfileHash =
@@ -2014,13 +2014,13 @@ type ContractBase = Omit<
                 readonly plateNumber: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly serialNumber: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly status: {
@@ -5807,11 +5807,11 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly plateNumber: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly serialNumber: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly status: {

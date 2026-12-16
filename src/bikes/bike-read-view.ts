@@ -20,9 +20,9 @@ export type BikeBatterySummary = {
 
 export type BikeReadView = {
   id: number;
-  plateNumber: string;
+  plateNumber: string | null;
   chassisNumber: string | null;
-  serialNumber: string;
+  serialNumber: string | null;
   model: string;
   image: string | null;
   status: BikeStatusValue;

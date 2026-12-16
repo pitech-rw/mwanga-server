@@ -25,13 +25,17 @@ import {
   ensureInventoryItem,
   syncBikeInventory,
 } from './inventory-lifecycle.js';
-import { IssueInventoryBatteryBikeDto } from './issue-inventory-battery-bike.dto.js';
 import { IssueInventoryBatteryStationDto } from './issue-inventory-battery-station.dto.js';
 import { IssueInventoryBikeDto } from './issue-inventory-bike.dto.js';
 import { ReceiveInventoryBatteryDto } from './receive-inventory-battery.dto.js';
 import { ReceiveInventoryBikeDto } from './receive-inventory-bike.dto.js';
 import { TransferInventoryDto } from './transfer-inventory.dto.js';
-import { UpdateInventoryItemDto } from './update-inventory-item.dto.js';
+import {
+  INVENTORY_BATTERY_EDIT_FIELDS,
+  INVENTORY_BIKE_EDIT_FIELDS,
+  UpdateInventoryItemDto,
+} from './update-inventory-item.dto.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 
 export const WAREHOUSE_MOVEMENTS_DEFAULT_LIMIT = 200;
 const WAREHOUSE_MOVEMENTS_MAX_LIMIT = 1000;
@@ -45,6 +49,7 @@ export type WarehouseMovementView = InventoryMovement & {
 export type InventoryItemDetail = {
   id: number;
   kind: InventoryItemKind;
+  warehouseId: number;
   bikeId: number | null;
   batteryId: number | null;
   receivedAt: Date;
@@ -62,6 +67,7 @@ export class InventoryService {
     private readonly prisma: PrismaService,
     private readonly bikesService: BikesService,
     private readonly batteriesService: BatteriesService,
+    private readonly uploadsService: UploadsService,
   ) {}
 
   private assertInventoryRead(ctx: ReadScopeContext): void {
@@ -232,9 +238,9 @@ export class InventoryService {
         await assertActiveWarehouse(tx, data.warehouseId);
 
         const bike = await tx.orm.public.Bike.create({
-          plateNumber: data.plateNumber,
+          plateNumber: data.plateNumber ?? null,
           chassisNumber: data.chassisNumber,
-          serialNumber: data.serialNumber,
+          serialNumber: null,
           model: data.model,
           image: data.image,
           status: bikeStatusForAssignment({ ownerId: null, userId: null }),
@@ -406,24 +412,6 @@ export class InventoryService {
     return this.batteriesService.update(item.batteryId, { stationId: data.stationId }, ctx);
   }
 
-  async issueBatteryToBike(
-    id: number,
-    data: IssueInventoryBatteryBikeDto,
-    ctx: ReadScopeContext,
-  ): Promise<BatteryReadView> {
-    const item = await this.findOne(id, ctx);
-    if (item.kind !== 'battery' || item.batteryId == null) {
-      apiBadRequest(InventoryCodes.notBattery);
-    }
-
-    const bike = await this.prisma.db.orm.public.Bike.first({ id: data.bikeId });
-    if (!bike) {
-      throw new NotFoundException(`Bike with id ${data.bikeId} not found`);
-    }
-
-    return this.batteriesService.update(item.batteryId, { bikeId: data.bikeId }, ctx);
-  }
-
   async returnBikeToStock(bikeId: number, ctx: ReadScopeContext): Promise<InventoryItemDetail> {
     const bike = await this.prisma.db.orm.public.Bike.where({ id: bikeId }).first();
     if (!bike) {
@@ -467,35 +455,88 @@ export class InventoryService {
   }
 
   async update(id: number, data: UpdateInventoryItemDto, ctx: ReadScopeContext): Promise<InventoryItemDetail> {
-    await this.findOne(id, ctx);
+    const existing = await this.findOne(id, ctx);
+    const isBike = existing.kind === 'bike';
 
-    const item = await this.prisma.db.transaction(async (tx) => {
-      const updated = await tx.orm.public.InventoryItem.include('bike')
-        .include('battery')
-        .include('movements')
-        .where({ id })
-        .update(withoutUndefined({ notes: data.notes }));
+    // A field that belongs to the other kind is a client mistake, not something to drop silently.
+    const otherKindFields: readonly string[] = isBike
+      ? INVENTORY_BATTERY_EDIT_FIELDS.filter((f) => f !== 'model')
+      : INVENTORY_BIKE_EDIT_FIELDS.filter((f) => f !== 'model');
+    if (otherKindFields.some((field) => data[field as keyof UpdateInventoryItemDto] !== undefined)) {
+      apiBadRequest(isBike ? InventoryCodes.notBattery : InventoryCodes.notBike);
+    }
 
-      if (!updated) {
-        throw new NotFoundException(`Inventory item with id ${id} not found`);
-      }
-
-      if (data.notes !== undefined) {
-        await tx.orm.public.InventoryMovement.create({
-          inventoryItemId: id,
-          warehouseId: updated.warehouseId,
-          kind: 'adjust',
-          bikeId: updated.bikeId,
-          batteryId: updated.batteryId,
-          actorUserId: ctx.user.sub,
-          details: 'notes_updated',
+    const bikePatch = isBike
+      ? withoutUndefined({
+          plateNumber: data.plateNumber,
+          chassisNumber: data.chassisNumber,
+          model: data.model,
+          image: data.image,
+        })
+      : {};
+    const batteryPatch = isBike
+      ? {}
+      : withoutUndefined({
+          serialNumber: data.serialNumber,
+          manufacturer: data.manufacturer,
+          oem: data.oem,
+          model: data.model,
+          batteryType: data.batteryType,
+          capacity: data.capacity,
+          voltage: data.voltage,
         });
+    const assetFields = Object.keys(isBike ? bikePatch : batteryPatch);
+    const previousImage = existing.bike?.image ?? null;
+
+    try {
+      const item = await this.prisma.db.transaction(async (tx) => {
+        if (assetFields.length > 0) {
+          if (isBike && existing.bikeId != null) {
+            await tx.orm.public.Bike.where({ id: existing.bikeId }).update(bikePatch);
+          } else if (!isBike && existing.batteryId != null) {
+            await tx.orm.public.Battery.where({ id: existing.batteryId }).update(batteryPatch);
+          }
+        }
+
+        if (data.notes !== undefined) {
+          await tx.orm.public.InventoryItem.where({ id }).update({ notes: data.notes });
+        }
+
+        const changed = [...assetFields, ...(data.notes !== undefined ? ['notes'] : [])];
+        if (changed.length > 0) {
+          await tx.orm.public.InventoryMovement.create({
+            inventoryItemId: id,
+            warehouseId: existing.warehouseId,
+            kind: 'adjust',
+            bikeId: existing.bikeId,
+            batteryId: existing.batteryId,
+            actorUserId: ctx.user.sub,
+            details:
+              changed.length === 1 && changed[0] === 'notes' ? 'notes_updated' : `fields_updated:${changed.join(',')}`,
+          });
+        }
+
+        const updated = await tx.orm.public.InventoryItem.include('bike')
+          .include('battery')
+          .include('movements')
+          .first({ id });
+        if (!updated) {
+          throw new NotFoundException(`Inventory item with id ${id} not found`);
+        }
+        return updated;
+      });
+
+      if (isBike && data.image !== undefined) {
+        this.uploadsService.replaceStoredImageUrl(previousImage, data.image);
       }
 
-      return updated;
-    });
-
-    return item;
+      return item;
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        apiBadRequest(isBike ? InventoryCodes.duplicateBike : InventoryCodes.duplicateBattery);
+      }
+      throw error;
+    }
   }
 
   async remove(id: number, ctx: ReadScopeContext): Promise<InventoryItemDetail> {

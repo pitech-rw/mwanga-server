@@ -1,0 +1,96 @@
+[
+  {
+    "id": "alterNullability.dropNotNull.Bike.plateNumber",
+    "label": "Drop NOT NULL on \"Bike\".\"plateNumber\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "plateNumber",
+        "table": "Bike"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"plateNumber\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Bike",
+          "plateNumber"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"plateNumber\" on \"Bike\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop NOT NULL on \"plateNumber\"",
+        "sql": "ALTER TABLE \"public\".\"Bike\" ALTER COLUMN \"plateNumber\" DROP NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"plateNumber\" is nullable",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Bike",
+          "plateNumber",
+          "YES"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.dropNotNull.Bike.serialNumber",
+    "label": "Drop NOT NULL on \"Bike\".\"serialNumber\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "serialNumber",
+        "table": "Bike"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"serialNumber\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Bike",
+          "serialNumber"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"serialNumber\" on \"Bike\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop NOT NULL on \"serialNumber\"",
+        "sql": "ALTER TABLE \"public\".\"Bike\" ALTER COLUMN \"serialNumber\" DROP NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"serialNumber\" is nullable",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Bike",
+          "serialNumber",
+          "YES"
+        ]
+      }
+    ]
+  }
+]

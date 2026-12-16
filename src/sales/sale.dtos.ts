@@ -229,6 +229,13 @@ export class ListSalesQueryDto extends PaginationQueryDto {
   @Min(1)
   salesManagerId?: number;
 
+  @ApiPropertyOptional({ description: 'Sales of this bike (its sale history)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  bikeId?: number;
+
   @ApiPropertyOptional({ description: 'Only handed-over sales with instalments past due' })
   @IsOptional()
   @Transform(({ value }) => value === true || value === 'true' || value === '1')

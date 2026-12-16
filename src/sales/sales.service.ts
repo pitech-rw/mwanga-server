@@ -71,6 +71,7 @@ export class SalesService {
       status: query.status,
       ownerId: scopedOwnerId ?? query.ownerId,
       salesManagerId: query.salesManagerId,
+      bikeId: query.bikeId,
     });
     const now = new Date();
 

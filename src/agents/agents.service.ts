@@ -272,11 +272,6 @@ export class AgentsService {
       .map(({ exactPhone: _exactPhone, ...target }) => target);
   }
 
-  /**
-   * The rider (or owner-operator) holding a tapped NFC card, in the same shape as a search match.
-   * The card must be active, unexpired and assigned; the holder must be active and not erased. An
-   * owner-operator's card resolves to their fleet wallet, the wallet their swaps are paid from.
-   */
   async findTopUpTargetByNfc(token: string): Promise<TopUpTarget> {
     const normalized = token.trim();
     if (normalized === '') {

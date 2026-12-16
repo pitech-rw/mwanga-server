@@ -31,7 +31,17 @@ import { IssueInventoryBatteryStationDto } from './issue-inventory-battery-stati
 import { IssueInventoryBikeDto } from './issue-inventory-bike.dto.js';
 import { ReceiveInventoryBatteryDto } from './receive-inventory-battery.dto.js';
 import { ReceiveInventoryBikeDto } from './receive-inventory-bike.dto.js';
+import { TransferInventoryDto } from './transfer-inventory.dto.js';
 import { UpdateInventoryItemDto } from './update-inventory-item.dto.js';
+
+export const WAREHOUSE_MOVEMENTS_DEFAULT_LIMIT = 200;
+const WAREHOUSE_MOVEMENTS_MAX_LIMIT = 1000;
+
+export type WarehouseMovementView = InventoryMovement & {
+  actor: { id: number; username: string; firstName: string | null; lastName: string | null } | null;
+  bikePlate: string | null;
+  batterySerial: string | null;
+};
 
 export type InventoryItemDetail = {
   id: number;
@@ -68,13 +78,134 @@ export class InventoryService {
       .include('movements');
   }
 
-  async findAll(ctx: ReadScopeContext, kind?: InventoryItemKind): Promise<InventoryItemDetail[]> {
+  async findAll(
+    ctx: ReadScopeContext,
+    kind?: InventoryItemKind,
+    warehouseId?: number,
+  ): Promise<InventoryItemDetail[]> {
     this.assertInventoryRead(ctx);
-    const ordered = this.itemQuery().orderBy((row) => row.receivedAt.desc());
-    if (kind) {
-      return ordered.where({ kind }).all();
+    return this.itemQuery()
+      .where(withoutUndefined({ kind, warehouseId }))
+      .orderBy((row) => row.receivedAt.desc())
+      .all();
+  }
+
+  /**
+   * Movement log for one warehouse, newest first. Bike plate / battery serial are
+   * resolved separately because issued items no longer have an inventory row.
+   */
+  async listWarehouseMovements(
+    warehouseId: number,
+    ctx: ReadScopeContext,
+    limit = WAREHOUSE_MOVEMENTS_DEFAULT_LIMIT,
+  ): Promise<WarehouseMovementView[]> {
+    this.assertInventoryRead(ctx);
+    const warehouse = await this.prisma.db.orm.public.Warehouse.first({ id: warehouseId });
+    if (!warehouse) {
+      throw new NotFoundException(`Warehouse with id ${warehouseId} not found`);
     }
-    return ordered.all();
+
+    const movements = await this.prisma.db.orm.public.InventoryMovement.include('actor', (actor) =>
+      actor.select('id', 'username', 'firstName', 'lastName'),
+    )
+      .where({ warehouseId })
+      .orderBy([(row) => row.createdAt.desc(), (row) => row.id.desc()])
+      .limit(Math.min(Math.max(limit, 1), WAREHOUSE_MOVEMENTS_MAX_LIMIT))
+      .all();
+
+    const bikeIds = [...new Set(movements.flatMap((m) => (m.bikeId != null ? [m.bikeId] : [])))];
+    const batteryIds = [
+      ...new Set(movements.flatMap((m) => (m.batteryId != null ? [m.batteryId] : []))),
+    ];
+    const [bikes, batteries] = await Promise.all([
+      bikeIds.length
+        ? this.prisma.db.orm.public.Bike.select('id', 'plateNumber')
+            .where((row) => row.id.in(bikeIds))
+            .all()
+        : Promise.resolve([]),
+      batteryIds.length
+        ? this.prisma.db.orm.public.Battery.select('id', 'serialNumber')
+            .where((row) => row.id.in(batteryIds))
+            .all()
+        : Promise.resolve([]),
+    ]);
+    const plateById = new Map(bikes.map((b) => [b.id, b.plateNumber]));
+    const serialById = new Map(batteries.map((b) => [b.id, b.serialNumber]));
+
+    return movements.map((m) => ({
+      ...m,
+      bikePlate: m.bikeId != null ? (plateById.get(m.bikeId) ?? null) : null,
+      batterySerial: m.batteryId != null ? (serialById.get(m.batteryId) ?? null) : null,
+    }));
+  }
+
+  /**
+   * Moves in-stock items from one warehouse to another active warehouse. Writes a
+   * `transfer` movement on each side so both warehouse histories show it.
+   */
+  async transferItems(
+    fromWarehouseId: number,
+    data: TransferInventoryDto,
+    ctx: ReadScopeContext,
+  ): Promise<InventoryItemDetail[]> {
+    this.assertInventoryRead(ctx);
+    if (fromWarehouseId === data.toWarehouseId) {
+      apiBadRequest(InventoryCodes.transferSameWarehouse);
+    }
+    const itemIds = [...new Set(data.itemIds)];
+
+    await this.prisma.db.transaction(async (tx) => {
+      const from = await tx.orm.public.Warehouse.first({ id: fromWarehouseId });
+      if (!from) {
+        throw new NotFoundException(`Warehouse with id ${fromWarehouseId} not found`);
+      }
+      await assertActiveWarehouse(tx, data.toWarehouseId);
+      const to = await tx.orm.public.Warehouse.first({ id: data.toWarehouseId });
+      if (!to) {
+        apiBadRequest(InventoryCodes.warehouseNotFound, {
+          params: { warehouseId: data.toWarehouseId },
+        });
+      }
+
+      const items = await tx.orm.public.InventoryItem.where((row) => row.id.in(itemIds)).all();
+      const misplaced = itemIds.filter(
+        (id) => !items.some((item) => item.id === id && item.warehouseId === fromWarehouseId),
+      );
+      if (misplaced.length > 0) {
+        apiBadRequest(InventoryCodes.transferItemNotInWarehouse, {
+          params: { itemIds: misplaced.join(', ') },
+        });
+      }
+
+      await tx.orm.public.InventoryItem.where((row) => row.id.in(itemIds)).updateAll({
+        warehouseId: data.toWarehouseId,
+      });
+
+      const note = data.notes?.trim() ? ` ${data.notes.trim()}` : '';
+      for (const item of items) {
+        const base = {
+          inventoryItemId: item.id,
+          kind: 'transfer' as const,
+          bikeId: item.bikeId,
+          batteryId: item.batteryId,
+          actorUserId: ctx.user.sub,
+        };
+        await tx.orm.public.InventoryMovement.create({
+          ...base,
+          warehouseId: fromWarehouseId,
+          details: `transfer_out:${to.code}${note}`,
+        });
+        await tx.orm.public.InventoryMovement.create({
+          ...base,
+          warehouseId: data.toWarehouseId,
+          details: `transfer_in:${from.code}${note}`,
+        });
+      }
+    });
+
+    return this.itemQuery()
+      .where((row) => row.id.in(itemIds))
+      .all();
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<InventoryItemDetail> {

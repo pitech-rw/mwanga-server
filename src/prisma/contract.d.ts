@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'d2df5762e7403e00bae2f6dc4776f3144ff6de55575fa3afcd91f129398feadf'>;
+  StorageHashBase<'117df5d88d03e6190086c0e0f2bc2f1ee993f86ab01c703b40ef0b6f234a897b'>;
 export type ExecutionHash =
   ExecutionHashBase<'9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5'>;
 export type ProfileHash =
@@ -320,14 +320,16 @@ type FieldTypeOverrides = {
             | 'issue_to_station'
             | 'issue_to_bike'
             | 'return_to_stock'
-            | 'adjust';
+            | 'adjust'
+            | 'transfer';
           readonly input:
             | 'receive'
             | 'issue_to_owner'
             | 'issue_to_station'
             | 'issue_to_bike'
             | 'return_to_stock'
-            | 'adjust';
+            | 'adjust'
+            | 'transfer';
         };
       };
       readonly LedgerLine: {
@@ -475,14 +477,16 @@ type ColumnTypeOverrides = {
           | 'issue_to_station'
           | 'issue_to_bike'
           | 'return_to_stock'
-          | 'adjust';
+          | 'adjust'
+          | 'transfer';
         readonly input:
           | 'receive'
           | 'issue_to_owner'
           | 'issue_to_station'
           | 'issue_to_bike'
           | 'return_to_stock'
-          | 'adjust';
+          | 'adjust'
+          | 'transfer';
       };
     };
     readonly LedgerLine: {
@@ -4395,6 +4399,7 @@ type ContractBase = Omit<
                 'issue_to_bike',
                 'return_to_stock',
                 'adjust',
+                'transfer',
               ];
             };
             readonly LedgerDirection: {
@@ -7760,6 +7765,7 @@ type ContractBase = Omit<
               { readonly name: 'issue_to_bike'; readonly value: 'issue_to_bike' },
               { readonly name: 'return_to_stock'; readonly value: 'return_to_stock' },
               { readonly name: 'adjust'; readonly value: 'adjust' },
+              { readonly name: 'transfer'; readonly value: 'transfer' },
             ];
           };
           readonly LedgerDirection: {
@@ -7898,6 +7904,7 @@ type ContractBase = Omit<
             { readonly name: 'issue_to_bike'; readonly value: 'issue_to_bike' },
             { readonly name: 'return_to_stock'; readonly value: 'return_to_stock' },
             { readonly name: 'adjust'; readonly value: 'adjust' },
+            { readonly name: 'transfer'; readonly value: 'transfer' },
           ];
           readonly LedgerDirection: readonly [
             { readonly name: 'debit'; readonly value: 'debit' },

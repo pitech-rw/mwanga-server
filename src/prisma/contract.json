@@ -294,6 +294,10 @@
               {
                 "name": "adjust",
                 "value": "adjust"
+              },
+              {
+                "name": "transfer",
+                "value": "transfer"
               }
             ]
           },
@@ -7467,8 +7471,8 @@
             "InventoryMovement": {
               "checks": [
                 {
-                  "expression": "\"kind\" IN ('receive', 'issue_to_owner', 'issue_to_station', 'issue_to_bike', 'return_to_stock', 'adjust')",
-                  "name": "InventoryMovement_kind_check_b69a5042",
+                  "expression": "\"kind\" IN ('receive', 'issue_to_owner', 'issue_to_station', 'issue_to_bike', 'return_to_stock', 'adjust', 'transfer')",
+                  "name": "InventoryMovement_kind_check_12619185",
                   "prefix": "InventoryMovement_kind_check"
                 }
               ],
@@ -9800,7 +9804,8 @@
                 "issue_to_station",
                 "issue_to_bike",
                 "return_to_stock",
-                "adjust"
+                "adjust",
+                "transfer"
               ]
             },
             "LedgerDirection": {
@@ -9892,7 +9897,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "d2df5762e7403e00bae2f6dc4776f3144ff6de55575fa3afcd91f129398feadf"
+    "storageHash": "117df5d88d03e6190086c0e0f2bc2f1ee993f86ab01c703b40ef0b6f234a897b"
   },
   "execution": {
     "executionHash": "9e9aae7df47338639dfeb0787b1ef69075258d1338724ce83d85832821527bb5",

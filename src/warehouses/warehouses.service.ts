@@ -15,7 +15,11 @@ import {
 
 const CREATE_CODE_MAX_ATTEMPTS = 5;
 
-export type WarehouseListView = Warehouse & { itemCount: number };
+export type WarehouseStockCounts = { itemCount: number; bikeCount: number; batteryCount: number };
+
+export type WarehouseListView = Warehouse & WarehouseStockCounts;
+
+const EMPTY_COUNTS: WarehouseStockCounts = { itemCount: 0, bikeCount: 0, batteryCount: 0 };
 
 @Injectable()
 export class WarehousesService {
@@ -27,23 +31,40 @@ export class WarehousesService {
     }
   }
 
-  private async itemCounts(warehouseIds: number[]): Promise<Map<number, number>> {
-    const counts = new Map<number, number>();
+  private async stockCounts(warehouseIds: number[]): Promise<Map<number, WarehouseStockCounts>> {
+    const counts = new Map<number, WarehouseStockCounts>();
     for (const id of warehouseIds) {
-      counts.set(id, 0);
+      counts.set(id, { itemCount: 0, bikeCount: 0, batteryCount: 0 });
     }
     if (warehouseIds.length === 0) {
       return counts;
     }
 
-    await Promise.all(
-      warehouseIds.map(async (warehouseId) => {
-        const items = await this.prisma.db.orm.public.InventoryItem.where({ warehouseId }).all();
-        counts.set(warehouseId, items.length);
-      }),
-    );
+    const groups = await this.prisma.db.orm.public.InventoryItem.where((row) =>
+      row.warehouseId.in(warehouseIds),
+    )
+      .groupBy('warehouseId', 'kind')
+      .aggregate((aggregate) => ({ total: aggregate.count() }));
+
+    for (const group of groups) {
+      const entry = counts.get(group.warehouseId);
+      if (!entry) {
+        continue;
+      }
+      entry.itemCount += group.total;
+      if (group.kind === 'bike') {
+        entry.bikeCount += group.total;
+      } else if (group.kind === 'battery') {
+        entry.batteryCount += group.total;
+      }
+    }
 
     return counts;
+  }
+
+  private async withCounts(warehouse: Warehouse): Promise<WarehouseListView> {
+    const counts = await this.stockCounts([warehouse.id]);
+    return { ...warehouse, ...(counts.get(warehouse.id) ?? EMPTY_COUNTS) };
   }
 
   private async allocateNextCode(): Promise<string> {
@@ -57,8 +78,8 @@ export class WarehousesService {
     const rows = await this.prisma.db.orm.public.Warehouse.orderBy((row) =>
       row.name.asc(),
     ).all();
-    const counts = await this.itemCounts(rows.map((row) => row.id));
-    return rows.map((row) => ({ ...row, itemCount: counts.get(row.id) ?? 0 }));
+    const counts = await this.stockCounts(rows.map((row) => row.id));
+    return rows.map((row) => ({ ...row, ...(counts.get(row.id) ?? EMPTY_COUNTS) }));
   }
 
   async findOne(id: number, ctx: ReadScopeContext): Promise<WarehouseListView> {
@@ -67,8 +88,7 @@ export class WarehousesService {
     if (!warehouse) {
       throw new NotFoundException(`Warehouse with id ${id} not found`);
     }
-    const counts = await this.itemCounts([id]);
-    return { ...warehouse, itemCount: counts.get(id) ?? 0 };
+    return this.withCounts(warehouse);
   }
 
   async previewNextCode(ctx: ReadScopeContext): Promise<{ code: string }> {
@@ -92,7 +112,7 @@ export class WarehousesService {
           status: data.status ?? 'active',
           notes: data.notes,
         });
-        return { ...created, itemCount: 0 };
+        return { ...created, ...EMPTY_COUNTS };
       } catch (error) {
         if (isUniqueViolation(error) && attempt < CREATE_CODE_MAX_ATTEMPTS - 1) {
           continue;
@@ -123,8 +143,7 @@ export class WarehousesService {
       throw new NotFoundException(`Warehouse with id ${id} not found`);
     }
 
-    const counts = await this.itemCounts([id]);
-    return { ...warehouse, itemCount: counts.get(id) ?? 0 };
+    return this.withCounts(warehouse);
   }
 
   async remove(id: number, ctx: ReadScopeContext): Promise<WarehouseListView> {

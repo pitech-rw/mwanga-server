@@ -202,6 +202,7 @@ enum InventoryMovementKind {
   issue_to_bike
   return_to_stock
   adjust
+  transfer
 }
 
 model Owner {

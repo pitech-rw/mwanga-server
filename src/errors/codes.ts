@@ -180,6 +180,8 @@ export const InventoryCodes = {
   batteryNotInStock: 'inventory.batteryNotInStock',
   stationNotFound: 'inventory.stationNotFound',
   bikeReturnRequiresStation: 'inventory.bikeReturnRequiresStation',
+  transferSameWarehouse: 'inventory.transferSameWarehouse',
+  transferItemNotInWarehouse: 'inventory.transferItemNotInWarehouse',
 } as const;
 
 export const IncidentsCodes = {

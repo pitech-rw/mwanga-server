@@ -50,14 +50,16 @@ export class InventoryController {
   @RequirePermissions(PERMISSIONS.inventory.read)
   @ApiOperation({ summary: 'List warehouse inventory' })
   @ApiQuery({ name: 'kind', required: false, enum: INVENTORY_KINDS })
+  @ApiQuery({ name: 'warehouseId', required: false, type: Number })
   @ApiOkResponse({ description: 'Inventory items in stock' })
   findAll(
     @CurrentUser() user: AuthenticatedUser,
     @Query('kind') kind?: InventoryItemKind,
+    @Query('warehouseId', new ParseIntPipe({ optional: true })) warehouseId?: number,
   ) {
     const normalized =
       kind && (INVENTORY_KINDS as readonly string[]).includes(kind) ? kind : undefined;
-    return this.inventoryService.findAll(this.readCtx(user), normalized);
+    return this.inventoryService.findAll(this.readCtx(user), normalized, warehouseId);
   }
 
   @Get(':id/movements')

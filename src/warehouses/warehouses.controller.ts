@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -15,6 +16,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -22,6 +24,8 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
 import { PERMISSIONS } from '../auth/permission-catalog.js';
 import { RequirePermissions } from '../auth/require-permissions.decorator.js';
+import { InventoryService } from '../inventory/inventory.service.js';
+import { TransferInventoryDto } from '../inventory/transfer-inventory.dto.js';
 import { CreateWarehouseDto } from './create-warehouse.dto.js';
 import { UpdateWarehouseDto } from './update-warehouse.dto.js';
 import { WarehousesService } from './warehouses.service.js';
@@ -30,7 +34,10 @@ import { WarehousesService } from './warehouses.service.js';
 @ApiTags('Warehouses')
 @Controller('warehouses')
 export class WarehousesController {
-  constructor(private readonly warehousesService: WarehousesService) {}
+  constructor(
+    private readonly warehousesService: WarehousesService,
+    private readonly inventoryService: InventoryService,
+  ) {}
 
   private readCtx(user: AuthenticatedUser): ReadScopeContext {
     return { user, isAdminBypass: user.adminBypass };
@@ -58,6 +65,32 @@ export class WarehousesController {
   @ApiNotFoundResponse({ description: 'Not found' })
   findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser) {
     return this.warehousesService.findOne(id, this.readCtx(user));
+  }
+
+  @Get(':id/movements')
+  @RequirePermissions(PERMISSIONS.warehouses.read, PERMISSIONS.inventory.read)
+  @ApiOperation({ summary: 'Inventory movement history for a warehouse (newest first)' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  listMovements(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
+  ) {
+    return this.inventoryService.listWarehouseMovements(id, this.readCtx(user), limit);
+  }
+
+  @Post(':id/transfer')
+  @RequirePermissions(PERMISSIONS.warehouses.read, PERMISSIONS.inventory.write)
+  @ApiOperation({ summary: 'Transfer in-stock items from this warehouse to another active one' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiOkResponse({ description: 'Transferred inventory items' })
+  transfer(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: TransferInventoryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.inventoryService.transferItems(id, body, this.readCtx(user));
   }
 
   @Post()

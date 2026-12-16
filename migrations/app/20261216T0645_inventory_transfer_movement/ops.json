@@ -1,0 +1,99 @@
+[
+  {
+    "id": "dropCheckConstraint.InventoryMovement.InventoryMovement_kind_check_b69a5042",
+    "label": "Drop check constraint \"InventoryMovement_kind_check_b69a5042\" on \"InventoryMovement\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "InventoryMovement_kind_check_b69a5042",
+        "table": "InventoryMovement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"InventoryMovement_kind_check_b69a5042\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryMovement_kind_check_b69a5042",
+          "public",
+          "\"public\".\"InventoryMovement\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"InventoryMovement_kind_check_b69a5042\" on \"InventoryMovement\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"InventoryMovement_kind_check_b69a5042\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryMovement\" DROP CONSTRAINT \"InventoryMovement_kind_check_b69a5042\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"InventoryMovement_kind_check_b69a5042\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryMovement_kind_check_b69a5042",
+          "public",
+          "\"public\".\"InventoryMovement\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"InventoryMovement_kind_check_b69a5042\" on \"InventoryMovement\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.InventoryMovement.InventoryMovement_kind_check_12619185",
+    "label": "Add check constraint \"InventoryMovement_kind_check_12619185\" on \"InventoryMovement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "InventoryMovement_kind_check_12619185",
+        "table": "InventoryMovement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"InventoryMovement_kind_check_12619185\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryMovement_kind_check_12619185",
+          "public",
+          "\"public\".\"InventoryMovement\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"InventoryMovement_kind_check_12619185\" on \"InventoryMovement\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"InventoryMovement_kind_check_12619185\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryMovement\" ADD CONSTRAINT \"InventoryMovement_kind_check_12619185\" CHECK (\"kind\" IN ('receive', 'issue_to_owner', 'issue_to_station', 'issue_to_bike', 'return_to_stock', 'adjust', 'transfer'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"InventoryMovement_kind_check_12619185\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "InventoryMovement_kind_check_12619185",
+          "public",
+          "\"public\".\"InventoryMovement\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

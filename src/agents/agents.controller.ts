@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -26,7 +27,7 @@ import { RequirePermissions } from '../auth/require-permissions.decorator.js';
 import type { Agent, AgentTopUpReceipt, LedgerTransaction } from '../prisma/types.js';
 import type { AgentTopUpReceiptDocument, AgentTopUpResponse } from '../receipts/top-up-receipt.types.js';
 import { ReconciliationRangeQueryDto } from '../reconciliation/reconciliation-range.dto.js';
-import { AgentTopUpDto, TopUpTargetQueryDto } from './agent-top-up.dto.js';
+import { AgentTopUpDto, TopUpTargetNfcDto, TopUpTargetQueryDto } from './agent-top-up.dto.js';
 import { AgentsService, type AgentCommissionReport, type TopUpTarget } from './agents.service.js';
 import { CreateAgentDto } from './create-agent.dto.js';
 import { UpdateAgentDto } from './update-agent.dto.js';
@@ -43,9 +44,26 @@ export class AgentsController {
 
   @Get('top-up-targets')
   @RequirePermissions(PERMISSIONS.wallets.agentTopup)
-  @ApiOperation({ summary: 'Find a rider or owner wallet by phone or name' })
-  findTopUpTarget(@Query() query: TopUpTargetQueryDto): Promise<TopUpTarget> {
-    return this.agentsService.findTopUpTarget(query.q);
+  @ApiOperation({
+    summary: 'Find rider and owner wallets by exact phone or part of a name',
+    description: 'Returns up to 20 matches, exact phone matches first; an empty list when none match.',
+  })
+  findTopUpTargets(@Query() query: TopUpTargetQueryDto): Promise<TopUpTarget[]> {
+    return this.agentsService.findTopUpTargets(query.q);
+  }
+
+  @Post('top-up-targets/nfc')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.wallets.agentTopup)
+  @ApiOperation({
+    summary: 'Find the rider or owner wallet behind a tapped NFC card',
+    description:
+      'Same shape as one `GET /agents/top-up-targets` match. POST keeps the card token out of URLs and access logs.',
+  })
+  @ApiOkResponse({ description: 'The card holder\'s wallet' })
+  @ApiNotFoundResponse({ description: 'No card with this token, or no active rider or owner holds it' })
+  findTopUpTargetByNfc(@Body() dto: TopUpTargetNfcDto): Promise<TopUpTarget> {
+    return this.agentsService.findTopUpTargetByNfc(dto.nfcToken);
   }
 
   @Post('top-ups')

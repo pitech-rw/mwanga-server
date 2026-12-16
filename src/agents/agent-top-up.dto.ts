@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   IsIn,
   IsInt,
@@ -43,4 +44,18 @@ export class TopUpTargetQueryDto {
   @MinLength(2)
   @MaxLength(120)
   q: string;
+}
+
+/** Body for **POST /agents/top-up-targets/nfc**: the token read from the customer's NFC card. */
+export class TopUpTargetNfcDto {
+  @ApiProperty({
+    description: 'Token read from the tapped NFC card (`NfcCard.token`).',
+    example: '04A2B3C4D5E680',
+    minLength: 1,
+    maxLength: 200,
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  nfcToken: string;
 }

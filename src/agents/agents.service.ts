@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { and, or } from '@prisma/orm-postgres/orm-client';
 import { param } from '@prisma/orm-postgres/relational-core/expression';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { apiBadRequest } from '../errors/api-error.js';
-import { AgentsCodes } from '../errors/codes.js';
+import { AgentsCodes, SwapsCodes } from '../errors/codes.js';
+import { assertCardUsable } from '../cards/card-usability.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
 import { agentReadScope, denyOrNotFoundForScopedRead } from '../auth/read-scope.js';
 import { LedgerService } from '../ledger/ledger.service.js';
@@ -25,7 +27,12 @@ export type TopUpTarget = {
   name: string;
   walletId: number;
   currency: string;
+  /** Last 3 digits of the holder's phone, to tell apart people with the same name; null without a phone. */
+  phoneHint: string | null;
 };
+
+/** Most matches `GET /agents/top-up-targets` returns. */
+export const TOP_UP_TARGET_LIMIT = 20;
 
 /** Rows returned by `GET /agents/me/commissions`; totals always cover the whole range. */
 export const MY_COMMISSION_ROWS_LIMIT = 500;
@@ -179,54 +186,163 @@ export class AgentsService {
     return agent;
   }
 
-  /** Exact phone lookup only: agents must not be able to browse the rider/owner directory by name. */
-  async findTopUpTarget(query: string): Promise<TopUpTarget> {
+  /**
+   * appear (case-insensitive) in the first or last name, or the owner's name, so "doe jo" finds
+   * "John Doe". 
+   * Exact phone matches come first; at most `TOP_UP_TARGET_LIMIT` rows are returned.
+   */
+  async findTopUpTargets(query: string): Promise<TopUpTarget[]> {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       apiBadRequest(AgentsCodes.searchTooShort);
     }
-    return this.findTopUpTargetByPhone(trimmed);
+
+    const orm = this.prisma.db.orm.public;
+    // `\` is Postgres' default LIKE escape, so a typed `%` or `_` matches literally.
+    const patterns = trimmed
+      .split(/\s+/)
+      .map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`);
+
+    const ownerPortalUserIds = (
+      await orm.User.where({ phone: trimmed, type: 'owner', erasedAt: null }).select('id').all()
+    ).map((user) => user.id);
+
+    const [riders, owners] = await Promise.all([
+      orm.User.where({ type: 'rider', isActive: true, erasedAt: null })
+        .where((u) =>
+          or(
+            u.phone.eq(trimmed),
+            and(...patterns.map((pattern) => or(u.firstName.ilike(pattern), u.lastName.ilike(pattern)))),
+          ),
+        )
+        .include('riderWallet')
+        .orderBy([(u) => u.firstName.asc(), (u) => u.lastName.asc(), (u) => u.id.asc()])
+        .limit(TOP_UP_TARGET_LIMIT)
+        .all(),
+      orm.Owner.where({ status: 'active' })
+        .where((o) =>
+          or(
+            o.phone.eq(trimmed),
+            ...(ownerPortalUserIds.length > 0 ? [o.userId.in(ownerPortalUserIds)] : []),
+            and(...patterns.map((pattern) => o.name.ilike(pattern))),
+          ),
+        )
+        .include('wallet')
+        .include('portalUser')
+        .orderBy([(o) => o.name.asc(), (o) => o.id.asc()])
+        .limit(TOP_UP_TARGET_LIMIT)
+        .all(),
+    ]);
+
+    const phoneHint = (phone: string | null | undefined) =>
+      phone && phone.length >= 3 ? phone.slice(-3) : null;
+    const matches: Array<TopUpTarget & { exactPhone: boolean }> = [];
+
+    for (const user of riders) {
+      if (!user.riderWallet) {
+        continue;
+      }
+      matches.push({
+        kind: 'rider',
+        name: this.riderDisplayName(user),
+        walletId: user.riderWallet.id,
+        currency: user.riderWallet.currency,
+        phoneHint: phoneHint(user.phone),
+        exactPhone: user.phone === trimmed,
+      });
+    }
+
+    for (const owner of owners) {
+      if (!owner.wallet || owner.portalUser?.erasedAt != null) {
+        continue;
+      }
+      matches.push({
+        kind: 'owner',
+        name: owner.name,
+        walletId: owner.wallet.id,
+        currency: owner.wallet.currency,
+        phoneHint: phoneHint(owner.phone ?? owner.portalUser?.phone),
+        exactPhone: owner.phone === trimmed || owner.portalUser?.phone === trimmed,
+      });
+    }
+
+    return matches
+      .sort((a, b) => Number(b.exactPhone) - Number(a.exactPhone) || a.name.localeCompare(b.name))
+      .slice(0, TOP_UP_TARGET_LIMIT)
+      .map(({ exactPhone: _exactPhone, ...target }) => target);
   }
 
-  private riderDisplayName(user: {
-    firstName: string | null;
-    lastName: string | null;
-    username: string;
-  }): string {
-    const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
-    return name || user.username;
-  }
+  /**
+   * The rider (or owner-operator) holding a tapped NFC card, in the same shape as a search match.
+   * The card must be active, unexpired and assigned; the holder must be active and not erased. An
+   * owner-operator's card resolves to their fleet wallet, the wallet their swaps are paid from.
+   */
+  async findTopUpTargetByNfc(token: string): Promise<TopUpTarget> {
+    const normalized = token.trim();
+    if (normalized === '') {
+      apiBadRequest(SwapsCodes.nfcTokenRequired);
+    }
 
-  private async findTopUpTargetByPhone(phone: string): Promise<TopUpTarget> {
-    const user = await this.prisma.db.orm.public.User.first({ phone });
+    const orm = this.prisma.db.orm.public;
+    const card = await orm.NfcCard.first({ token: normalized });
+    if (!card) {
+      throw new NotFoundException('No NFC card found for this token');
+    }
+    assertCardUsable(card);
+    if (card.userId == null) {
+      apiBadRequest(SwapsCodes.cardUnassigned);
+    }
 
-    if (user?.type === 'rider') {
-      const wallet = await this.prisma.db.orm.public.Wallet.first({ userId: user.id });
-      if (!wallet) {
+    const user = await orm.User.where({ id: card.userId, erasedAt: null })
+      .include('riderWallet')
+      .include('proprietorOwner')
+      .first();
+    if (!user) {
+      throw new NotFoundException('No rider or owner holds this card');
+    }
+    if (!user.isActive) {
+      apiBadRequest(SwapsCodes.accountInactive);
+    }
+
+    const phoneHint = user.phone && user.phone.length >= 3 ? user.phone.slice(-3) : null;
+
+    if (user.type === 'rider') {
+      if (!user.riderWallet) {
         throw new NotFoundException('Rider wallet not found');
       }
       return {
         kind: 'rider',
         name: this.riderDisplayName(user),
-        walletId: wallet.id,
-        currency: wallet.currency,
+        walletId: user.riderWallet.id,
+        currency: user.riderWallet.currency,
+        phoneHint,
       };
     }
 
-    if (user?.type === 'owner') {
-      const owner = await this.prisma.db.orm.public.Owner.first({ userId: user.id });
-      if (!owner) {
-        throw new NotFoundException('Owner not found');
+    if (user.type === 'owner' && user.proprietorOwner) {
+      const owner = user.proprietorOwner;
+      if (owner.status !== 'active') {
+        apiBadRequest(SwapsCodes.accountInactive);
       }
-      return this.ownerTarget(owner.id, owner.name);
+      const wallet = await orm.Wallet.first({ ownerId: owner.id });
+      if (!wallet) {
+        throw new NotFoundException('Owner wallet not found');
+      }
+      return {
+        kind: 'owner',
+        name: owner.name,
+        walletId: wallet.id,
+        currency: wallet.currency,
+        phoneHint: owner.phone && owner.phone.length >= 3 ? owner.phone.slice(-3) : phoneHint,
+      };
     }
 
-    const owner = await this.prisma.db.orm.public.Owner.first({ phone });
-    if (!owner) {
-      throw new NotFoundException('No rider or owner matches that phone');
-    }
+    throw new NotFoundException('No rider or owner holds this card');
+  }
 
-    return this.ownerTarget(owner.id, owner.name);
+  private riderDisplayName(user: { firstName: string | null; lastName: string | null; username: string }): string {
+    const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+    return name || user.username;
   }
 
   /** Top-ups the agent sent and the commission credited to their float for them, newest first. */
@@ -341,14 +457,6 @@ export class AgentsService {
 
   async listMyReceipts(actorUserId: number): Promise<AgentTopUpReceipt[]> {
     return this.receipts.listMyReceipts(actorUserId);
-  }
-
-  private async ownerTarget(ownerId: number, name: string): Promise<TopUpTarget> {
-    const wallet = await this.prisma.db.orm.public.Wallet.first({ ownerId });
-    if (!wallet) {
-      throw new NotFoundException('Owner wallet not found');
-    }
-    return { kind: 'owner', name, walletId: wallet.id, currency: wallet.currency };
   }
 
   private async assertPortalUser(userId: number): Promise<SafeUser> {

@@ -266,6 +266,7 @@ export const LedgerCodes = {
   salePaymentAccounts: 'ledger.salePaymentAccounts',
   salePaymentReferenceRequired: 'ledger.salePaymentReferenceRequired',
   salePaymentCurrencyMismatch: 'ledger.salePaymentCurrencyMismatch',
+  agentCommissionAccounts: 'ledger.agentCommissionAccounts',
 } as const;
 
 export const ReceiptCodes = {
@@ -279,6 +280,7 @@ export const ReceiptCodes = {
   invalidLocale: 'receipts.invalidLocale',
   receiptNotFound: 'receipts.receiptNotFound',
   receiptAccessDenied: 'receipts.receiptAccessDenied',
+  commissionConfigInvalid: 'receipts.commissionConfigInvalid',
 } as const;
 
 export const AgentsCodes = {

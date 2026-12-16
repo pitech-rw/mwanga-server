@@ -1,26 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { param } from '@prisma/orm-postgres/relational-core/expression';
+import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { fromCents, toCents } from '../ledger/money.js';
 import { DEFAULT_REVENUE_ACCOUNT_CODE, TAX_PAYABLE_ACCOUNT_CODE } from '../ledger/ledger.types.js';
 import { PrismaService } from '../prisma.service.js';
-import type { ReconciliationRangeQueryDto } from './reconciliation-range.dto.js';
+import { INT4, TEXT, rangeEcho, rangeParams } from './range-params.js';
+import type { ReconciliationRangeQueryDto, SwapRevenueQueryDto } from './reconciliation-range.dto.js';
 
 type AccountKind = 'wallet' | 'company' | 'revenue';
-
-const TIMESTAMPTZ = { codecId: 'pg/timestamptz-date@1' } as const;
-const INT4 = { codecId: 'pg/int4@1' } as const;
-
-/** Postgres can't hold JS's extreme dates, so an open end is a far-off timestamp instead. */
-const RANGE_MIN = new Date('0001-01-01T00:00:00Z');
-const RANGE_MAX = new Date('9999-12-31T00:00:00Z');
-
-/** `[from, to)` as timestamp parameters; a missing end is unbounded. */
-function rangeParams(range: ReconciliationRangeQueryDto) {
-  return {
-    from: param(range.from ? new Date(range.from) : RANGE_MIN, TIMESTAMPTZ),
-    to: param(range.to ? new Date(range.to) : RANGE_MAX, TIMESTAMPTZ),
-  };
-}
 
 /**
  * Reconciliation reports. Sums run in Postgres (GROUP BY), so memory and response time stay flat as
@@ -162,12 +149,19 @@ export class ReconciliationService {
             SELECT COUNT(*)::int AS "count",
                    COALESCE(SUM(r."cashCollected"), 0) AS "cash",
                    COALESCE(SUM(r."walletCredit"), 0) AS "credit",
-                   COALESCE(SUM(r."discountAmount"), 0) AS "promo"
+                   COALESCE(SUM(r."discountAmount"), 0) AS "promo",
+                   COALESCE(SUM(r."commissionAmount"), 0) AS "commission"
               FROM "public"."AgentTopUpReceipt" r
              WHERE r."agentId" = ${param(agentId, INT4)}
                AND r."createdAt" >= ${from}
                AND r."createdAt" < ${to}`
-            .returnsRow({ count: 'pg/int4@1', cash: 'pg/numeric@1', credit: 'pg/numeric@1', promo: 'pg/numeric@1' })
+            .returnsRow({
+              count: 'pg/int4@1',
+              cash: 'pg/numeric@1',
+              credit: 'pg/numeric@1',
+              promo: 'pg/numeric@1',
+              commission: 'pg/numeric@1',
+            })
             .build(),
         )
         .first(),
@@ -175,43 +169,118 @@ export class ReconciliationService {
 
     let floatBought = 0;
     let cashCollected = 0;
+    let commissionEarned = 0;
     let other = 0;
     for (const row of movements) {
       const cents = toCents(row.total);
+      const signed = row.direction === 'credit' ? cents : -cents;
       if (row.kind === 'float_topup') {
         floatBought += cents;
       } else if (row.kind === 'agent_topup') {
         cashCollected += cents;
+      } else if (row.kind === 'agent_commission') {
+        commissionEarned += signed;
       } else {
-        other += row.direction === 'credit' ? cents : -cents;
+        other += signed;
       }
     }
 
     const receiptCash = toCents(receiptTotals?.cash ?? 0);
     const walletCredit = toCents(receiptTotals?.credit ?? 0);
     const promo = toCents(receiptTotals?.promo ?? 0);
+    const receiptCommission = toCents(receiptTotals?.commission ?? 0);
     const onHand = toCents(agent.wallet.balance);
     const unrangedBought = !range.from && !range.to;
 
     return {
       agent: { id: agent.id, name: agent.name, status: agent.status },
-      range: { from: range.from ?? null, to: range.to ?? null },
+      range: rangeEcho(range),
+      currency: agent.wallet.currency,
       floatBought: fromCents(floatBought),
       cashCollectedLedger: fromCents(cashCollected),
       cashCollectedReceipts: fromCents(receiptCash),
       walletCreditIssued: fromCents(walletCredit),
       promoAbsorbedByCompany: fromCents(promo),
+      commissionEarnedLedger: fromCents(commissionEarned),
+      commissionOnReceipts: fromCents(receiptCommission),
       otherMovements: fromCents(other),
       floatOnHand: fromCents(onHand),
       receiptCount: receiptTotals?.count ?? 0,
       // Receipts (what the agent was told to collect) must equal what left the agent float.
       receiptsMatchLedger: receiptCash === cashCollected,
+      // Commission recorded on receipts must equal what was credited to the agent float.
+      commissionMatchesLedger: receiptCommission === commissionEarned,
       // Only meaningful over the full history (no range).
-      reconciled: unrangedBought ? floatBought - cashCollected + other === onHand : null,
+      reconciled: unrangedBought
+        ? floatBought - cashCollected + commissionEarned + other === onHand
+        : null,
     };
   }
 
-  async swapRevenue(range: ReconciliationRangeQueryDto) {
+  /**
+   * Commission paid per agent over `[from, to)`, from their top-up receipts. Every agent is listed;
+   * agents with no top-ups in the range show zeros.
+   */
+  async agentCommissions(range: ReconciliationRangeQueryDto) {
+    const { from, to } = rangeParams(range);
+    const rows = await this.db.query(
+      this.db.raw.sql`
+        SELECT a."id" AS "agentId",
+               a."name" AS "name",
+               a."status" AS "status",
+               COALESCE(w."currency", ${param(DEFAULT_CURRENCY, TEXT)}) AS "currency",
+               COALESCE(w."balance", 0) AS "floatOnHand",
+               COUNT(r."id")::int AS "topUps",
+               COALESCE(SUM(r."cashCollected"), 0) AS "cashCollected",
+               COALESCE(SUM(r."commissionAmount"), 0) AS "commission"
+          FROM "public"."Agent" a
+          LEFT JOIN "public"."Wallet" w ON w."agentId" = a."id"
+          LEFT JOIN "public"."AgentTopUpReceipt" r
+                 ON r."agentId" = a."id"
+                AND r."createdAt" >= ${from}
+                AND r."createdAt" < ${to}
+         GROUP BY a."id", a."name", a."status", w."currency", w."balance"
+         ORDER BY "commission" DESC, a."id"`
+        .returnsRow({
+          agentId: 'pg/int4@1',
+          name: 'pg/text@1',
+          status: 'pg/text@1',
+          currency: 'pg/text@1',
+          floatOnHand: 'pg/numeric@1',
+          topUps: 'pg/int4@1',
+          cashCollected: 'pg/numeric@1',
+          commission: 'pg/numeric@1',
+        })
+        .build(),
+    );
+
+    const agents = rows.map((row) => ({
+      agentId: row.agentId,
+      name: row.name,
+      status: row.status,
+      currency: row.currency,
+      topUps: row.topUps,
+      cashCollected: fromCents(toCents(row.cashCollected)),
+      commission: fromCents(toCents(row.commission)),
+      floatOnHand: fromCents(toCents(row.floatOnHand)),
+    }));
+
+    return {
+      range: rangeEcho(range),
+      currency: DEFAULT_CURRENCY,
+      totals: {
+        agents: agents.filter((a) => a.topUps > 0).length,
+        topUps: agents.reduce((sum, a) => sum + a.topUps, 0),
+        cashCollected: fromCents(agents.reduce((sum, a) => sum + toCents(a.cashCollected), 0)),
+        commission: fromCents(agents.reduce((sum, a) => sum + toCents(a.commission), 0)),
+      },
+      agents,
+    };
+  }
+
+  /** Daily swap revenue in `[from, to)`; days are counted in `tz` (default UTC). */
+  async swapRevenue(range: SwapRevenueQueryDto) {
+    const timeZone = range.tz ?? 'UTC';
     const [revenue, tax] = await Promise.all([
       this.orm.RevenueAccount.where({ code: DEFAULT_REVENUE_ACCOUNT_CODE }).first(),
       this.orm.RevenueAccount.where({ code: TAX_PAYABLE_ACCOUNT_CODE }).first(),
@@ -224,7 +293,7 @@ export class ReconciliationService {
     const [dayRows, mismatchRows] = await Promise.all([
       this.db.query(
         this.db.raw.sql`
-          SELECT to_char(t."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "date",
+          SELECT to_char(t."createdAt" AT TIME ZONE ${param(timeZone, TEXT)}, 'YYYY-MM-DD') AS "date",
                  t."kind"::text AS "kind",
                  COUNT(DISTINCT t."id")::int AS "count",
                  COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${revenueId}), 0) AS "revenue",
@@ -315,7 +384,8 @@ export class ReconciliationService {
     }));
 
     return {
-      range: { from: range.from ?? null, to: range.to ?? null },
+      range: rangeEcho(range),
+      timeZone,
       daily,
       totals: {
         netRevenue: fromCents(daily.reduce((s, d) => s + toCents(d.netRevenue), 0)),

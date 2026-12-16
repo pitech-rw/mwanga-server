@@ -38,6 +38,9 @@ export const COMPANY_FLOAT_SOURCE_REVENUE_CODE = 'company_float_source';
 /** Company-funded top-up promotions (discount absorbed by the company). */
 export const PROMO_EXPENSE_ACCOUNT_CODE = 'promo_expense';
 
+/** Commission paid to agents on their top-ups, credited to their float as e-value. */
+export const AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE = 'agent_commissions';
+
 /** Output VAT collected inside swap fees, owed to the tax authority. */
 export const TAX_PAYABLE_ACCOUNT_CODE = 'tax_payable';
 

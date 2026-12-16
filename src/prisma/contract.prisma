@@ -183,6 +183,7 @@ enum LedgerTransactionKind {
   adjustment
   bike_sale_payment
   bike_sale_refund
+  agent_commission
 }
 
 enum LedgerDirection {
@@ -626,6 +627,10 @@ model AgentTopUpReceipt {
   discountCode   String?
   pricingVersion String
   locale         String   @default("fr")
+
+  /// Commission paid to the agent for this top-up (its own `agent_commission` ledger transaction) and the rate used.
+  commissionRateBps Int            @default(0)
+  commissionAmount  Numeric(10, 2) @default(0)
 
   /// Serialized AgentTopUpReceiptDocument JSON at issue time.
   document      String

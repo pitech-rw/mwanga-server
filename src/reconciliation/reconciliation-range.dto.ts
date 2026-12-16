@@ -1,4 +1,4 @@
-import { IsDateString, IsOptional } from 'class-validator';
+import { IsDateString, IsOptional, IsTimeZone } from 'class-validator';
 
 export class ReconciliationRangeQueryDto {
   /** Inclusive start (ISO date or datetime). */
@@ -10,4 +10,11 @@ export class ReconciliationRangeQueryDto {
   @IsOptional()
   @IsDateString()
   to?: string;
+}
+
+export class SwapRevenueQueryDto extends ReconciliationRangeQueryDto {
+  /** IANA time zone the daily rows are counted in, e.g. `Africa/Kigali`. Defaults to UTC. */
+  @IsOptional()
+  @IsTimeZone()
+  tz?: string;
 }

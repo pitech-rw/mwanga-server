@@ -1,10 +1,12 @@
 import '../load-env.js';
 import { ConflictException, HttpException } from '@nestjs/common';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AgentsService } from '../agents/agents.service.js';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { db } from '../prisma/db.js';
 import { LedgerService } from '../ledger/ledger.service.js';
-import { toCents } from '../ledger/money.js';
+import { AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE } from '../ledger/ledger.types.js';
+import { fromCents, toCents } from '../ledger/money.js';
 import { ensureReceiptSequence, ensureSystemLedgerAccounts } from '../ledger/system-accounts.js';
 import { PrismaService } from '../prisma.service.js';
 import { ReconciliationService } from '../reconciliation/reconciliation.service.js';
@@ -15,14 +17,35 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
   const prisma = { db } as PrismaService;
   const ledger = new LedgerService(prisma);
   const receipts = new ReceiptsService(prisma, ledger);
+  const agents = new AgentsService(prisma, ledger, receipts);
   const recon = new ReconciliationService(prisma);
   const ref = `r${Date.now()}`;
   let seq = 0;
   const uniq = (label: string) => `${ref}-${label}-${++seq}`;
   let roleId: number;
   let companyAccountId: number;
+  // Pin the commission settings so the expected balances don't depend on the developer's .env.
+  const savedCommissionEnv = {
+    rate: process.env['AGENT_COMMISSION_RATE_BPS'],
+    max: process.env['AGENT_COMMISSION_MAX'],
+  };
+
+  afterAll(() => {
+    for (const [name, value] of [
+      ['AGENT_COMMISSION_RATE_BPS', savedCommissionEnv.rate],
+      ['AGENT_COMMISSION_MAX', savedCommissionEnv.max],
+    ] as const) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  });
 
   beforeAll(async () => {
+    process.env['AGENT_COMMISSION_RATE_BPS'] = '200';
+    delete process.env['AGENT_COMMISSION_MAX'];
     await db.connect({ url: process.env['DATABASE_URL']! });
     await ensureSystemLedgerAccounts(db);
     await ensureReceiptSequence(db);
@@ -77,6 +100,12 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     ...extra,
   });
   const bal = async (id: number) => toCents((await db.orm.public.Wallet.first({ id }))!.balance);
+  const commissionAccountCents = async () =>
+    toCents((await db.orm.public.RevenueAccount.first({ code: AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE }))!.balance);
+  const commissionsFor = (topUpTransactionId: number) =>
+    db.orm.public.LedgerTransaction.include('lines')
+      .where({ idempotencyKey: LedgerService.agentCommissionIdempotencyKey(topUpTransactionId) })
+      .all();
 
   it('rider top-up: receipt reflects cash collected, full credit, exact balances', async () => {
     process.env['TOPUP_DISCOUNT_JSON'] = JSON.stringify({ PROMO2: { amountOff: 2 } });
@@ -91,10 +120,166 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
       expect(res.receipt?.wallet.balanceBefore).toBe(0);
       expect(res.receipt?.wallet.balanceAfter).toBe(100);
       expect(await bal(r.wallet.id)).toBe(10000);
-      expect(await bal(a.wallet.id)).toBe(50000 - 9800);
+      // Commission is 2% of the 98.00 the agent collected, not of the company-funded discount.
+      expect(res.commission?.amount).toBe(1.96);
+      expect(await bal(a.wallet.id)).toBe(50000 - 9800 + 196);
     } finally {
       delete process.env['TOPUP_DISCOUNT_JSON'];
     }
+  });
+
+  it('pays the agent 2% of the cash collected into their float, from agent_commissions', async () => {
+    const a = await agentWith(100);
+    const r = await riderWallet();
+    const expenseBefore = await commissionAccountCents();
+
+    const res = await receipts.topUpWithReceipt(params(a, r.wallet.id, 10));
+
+    expect(res.commission).toMatchObject({ amount: 0.2, rateBps: 200, currency: DEFAULT_CURRENCY });
+    expect(await bal(r.wallet.id)).toBe(1000);
+    expect(await bal(a.wallet.id)).toBe(10000 - 1000 + 20);
+    expect(await commissionAccountCents()).toBe(expenseBefore - 20);
+
+    const posted = await commissionsFor(res.transaction.id);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({
+      id: res.commission?.ledgerTransactionId,
+      kind: 'agent_commission',
+      walletId: a.wallet.id,
+      actorUserId: a.user.id,
+      description: `Commission 2.00% on ${res.receipt?.receiptNumber}`,
+    });
+
+    const row = await db.orm.public.AgentTopUpReceipt.first({ ledgerTransactionId: res.transaction.id });
+    expect(row?.commissionRateBps).toBe(200);
+    expect(toCents(row!.commissionAmount)).toBe(20);
+    // The customer's printed receipt says nothing about the agent's commission.
+    expect(res.receipt?.textLines.join('\n')).not.toMatch(/commission/i);
+  });
+
+  it('replays and concurrent duplicates never pay commission twice', async () => {
+    const a = await agentWith(100);
+    const r = await riderWallet();
+
+    const key = uniq('ckey');
+    const first = await receipts.topUpWithReceipt(params(a, r.wallet.id, 10, { idempotencyKey: key }));
+    const replay = await receipts.topUpWithReceipt(params(a, r.wallet.id, 10, { idempotencyKey: key }));
+    expect(replay.commission).toEqual(first.commission);
+
+    const dupKey = uniq('cdup');
+    const raced = await Promise.all(
+      Array.from({ length: 4 }, () => receipts.topUpWithReceipt(params(a, r.wallet.id, 5, { idempotencyKey: dupKey }))),
+    );
+    expect(new Set(raced.map((x) => x.commission?.ledgerTransactionId)).size).toBe(1);
+
+    expect(await commissionsFor(first.transaction.id)).toHaveLength(1);
+    expect(await commissionsFor(raced[0]!.transaction.id)).toHaveLength(1);
+    // 15.00 of float given out, 0.20 + 0.10 of commission back.
+    expect(await bal(a.wallet.id)).toBe(10000 - 1500 + 30);
+  });
+
+  it('pays no commission when it rounds down to nothing or is turned off', async () => {
+    const a = await agentWith(100);
+    const r = await riderWallet();
+
+    const tiny = await receipts.topUpWithReceipt(params(a, r.wallet.id, 0.49));
+    expect(tiny.commission).toBeNull();
+    expect(await commissionsFor(tiny.transaction.id)).toEqual([]);
+    const tinyRow = await db.orm.public.AgentTopUpReceipt.first({ ledgerTransactionId: tiny.transaction.id });
+    expect(tinyRow?.commissionRateBps).toBe(200);
+    expect(toCents(tinyRow!.commissionAmount)).toBe(0);
+
+    process.env['AGENT_COMMISSION_RATE_BPS'] = '0';
+    try {
+      const off = await receipts.topUpWithReceipt(params(a, r.wallet.id, 50));
+      expect(off.commission).toBeNull();
+      expect(await commissionsFor(off.transaction.id)).toEqual([]);
+    } finally {
+      process.env['AGENT_COMMISSION_RATE_BPS'] = '200';
+    }
+    expect(await bal(a.wallet.id)).toBe(10000 - 49 - 5000);
+  });
+
+  it('caps the commission on a single top-up', async () => {
+    process.env['AGENT_COMMISSION_MAX'] = '0.50';
+    try {
+      const a = await agentWith(1000);
+      const r = await riderWallet();
+      const res = await receipts.topUpWithReceipt(params(a, r.wallet.id, 100));
+      expect(res.commission?.amount).toBe(0.5);
+      expect(await bal(a.wallet.id)).toBe(100000 - 10000 + 50);
+    } finally {
+      delete process.env['AGENT_COMMISSION_MAX'];
+    }
+  });
+
+  it('an invalid commission setting fails the top-up before any money moves', async () => {
+    const a = await agentWith(100);
+    const r = await riderWallet();
+    process.env['AGENT_COMMISSION_RATE_BPS'] = 'two percent';
+    try {
+      await expect(receipts.topUpWithReceipt(params(a, r.wallet.id, 10))).rejects.toBeInstanceOf(HttpException);
+    } finally {
+      process.env['AGENT_COMMISSION_RATE_BPS'] = '200';
+    }
+    expect(await bal(a.wallet.id)).toBe(10000);
+    expect(await bal(r.wallet.id)).toBe(0);
+  });
+
+  it("an agent's commission report covers only their own top-ups", async () => {
+    const a = await agentWith(500);
+    const b = await agentWith(500);
+    const r = await riderWallet();
+    const first = await receipts.topUpWithReceipt(params(a, r.wallet.id, 10));
+    const second = await receipts.topUpWithReceipt(params(a, r.wallet.id, 250));
+    await receipts.topUpWithReceipt(params(b, r.wallet.id, 40));
+
+    const report = await agents.myCommissions(a.user.id, {});
+    expect(report).toMatchObject({ rateBps: 200, currency: DEFAULT_CURRENCY, truncated: false });
+    expect(report.totals).toEqual({ topUps: 2, cashCollected: 260, commission: 5.2 });
+    expect(report.rows.map((row) => row.receiptNumber)).toEqual([
+      second.receipt!.receiptNumber,
+      first.receipt!.receiptNumber,
+    ]);
+    expect(report.rows[0]).toMatchObject({
+      customerKind: 'rider',
+      customerName: 'rider T',
+      cashCollected: 250,
+      rateBps: 200,
+      commission: 5,
+    });
+
+    const other = await agents.myCommissions(b.user.id, {});
+    expect(other.totals).toEqual({ topUps: 1, cashCollected: 40, commission: 0.8 });
+
+    const before = await agents.myCommissions(a.user.id, { to: '2000-01-01T00:00:00Z' });
+    expect(before.totals).toEqual({ topUps: 0, cashCollected: 0, commission: 0 });
+    expect(before.rows).toEqual([]);
+  });
+
+  it('the finance report lists commission per agent, with zeros for idle agents', async () => {
+    const a = await agentWith(500);
+    const idle = await agentWith(10);
+    const r = await riderWallet();
+    await receipts.topUpWithReceipt(params(a, r.wallet.id, 100));
+    await receipts.topUpWithReceipt(params(a, r.wallet.id, 50));
+
+    const report = await recon.agentCommissions({});
+    expect(report.agents.find((row) => row.agentId === a.agent.id)).toMatchObject({
+      topUps: 2,
+      cashCollected: 150,
+      commission: 3,
+      floatOnHand: 353, // 500 − 150 + 3
+    });
+    expect(report.agents.find((row) => row.agentId === idle.agent.id)).toMatchObject({
+      topUps: 0,
+      cashCollected: 0,
+      commission: 0,
+      floatOnHand: 10,
+    });
+    expect(report.totals.commission).toBe(
+      fromCents(report.agents.reduce((sum, row) => sum + toCents(row.commission), 0)),
+    );
   });
 
   it('owner top-up now issues a numbered receipt', async () => {
@@ -119,7 +304,7 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     const numbers = new Set(results.map((x) => x.receipt!.receiptNumber));
     expect(numbers.size).toBe(10);
     expect(await bal(r.wallet.id)).toBe(10000);
-    expect(await bal(a.wallet.id)).toBe(100000 - 10000);
+    expect(await bal(a.wallet.id)).toBe(100000 - 10000 + 10 * 20); // plus 0.20 commission each
   });
 
   it('idempotency: same key replays the original; keys are scoped per agent; payload must match', async () => {
@@ -172,7 +357,9 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     expect(summary.unbalancedTransactions).toEqual([]);
     expect(summary.totals.ledger).toBe(0);
     const drifting = summary.accountsWithDrift.filter(
-      (acc) => acc.kind === 'wallet' && (acc.id === a.wallet.id || acc.id === r.wallet.id),
+      (acc) =>
+        (acc.kind === 'wallet' && (acc.id === a.wallet.id || acc.id === r.wallet.id)) ||
+        acc.label.startsWith(`${AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE} `),
     );
     expect(drifting).toEqual([]);
 
@@ -181,7 +368,10 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     expect(statement.cashCollectedReceipts).toBe(150);
     expect(statement.cashCollectedLedger).toBe(150);
     expect(statement.receiptsMatchLedger).toBe(true);
-    expect(statement.floatOnHand).toBe(150);
+    expect(statement.commissionEarnedLedger).toBe(3);
+    expect(statement.commissionOnReceipts).toBe(3);
+    expect(statement.commissionMatchesLedger).toBe(true);
+    expect(statement.floatOnHand).toBe(153); // 300 − 150 + 3 commission
     expect(statement.reconciled).toBe(true);
   });
 

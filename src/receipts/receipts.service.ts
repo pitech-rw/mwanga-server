@@ -6,6 +6,12 @@ import { toCents } from '../ledger/money.js';
 import { asNumeric } from '../prisma/errors.js';
 import type { AgentTopUpReceipt, Wallet } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
+import {
+  formatCommissionRate,
+  quoteAgentCommission,
+  readAgentCommissionConfig,
+  type AgentCommissionConfig,
+} from './agent-commission.js';
 import { parseReceiptLocale, readReceiptDefaultLocale } from './receipt-config.js';
 import { allocateReceiptNumberInTx } from './receipt-sequence.js';
 import { buildTopUpReceiptDocument } from './top-up-receipt.builder.js';
@@ -13,6 +19,7 @@ import { quoteTopUp } from './top-up-pricing.js';
 import {
   parseReceiptDocument,
   serializeReceiptDocument,
+  type AgentTopUpCommission,
   type AgentTopUpReceiptDocument,
   type AgentTopUpResponse,
 } from './top-up-receipt.types.js';
@@ -79,10 +86,33 @@ export class ReceiptsService {
     return {
       transaction,
       receipt: receipt ? parseReceiptDocument(receipt.document) : null,
+      commission: receipt ? await this.postedCommission(receipt, transaction.id) : null,
+    };
+  }
+
+  /** The commission already posted for a top-up (found by its `agent-commission:<txId>` key). */
+  private async postedCommission(
+    receipt: AgentTopUpReceipt,
+    topUpTransactionId: number,
+  ): Promise<AgentTopUpCommission | null> {
+    const posted = await this.prisma.db.orm.public.LedgerTransaction.include('lines').first({
+      idempotencyKey: LedgerService.agentCommissionIdempotencyKey(topUpTransactionId),
+    });
+    const credit = posted?.lines.find((line) => line.direction === 'credit');
+    if (!posted || !credit) {
+      return null;
+    }
+    return {
+      amount: Number(credit.amount),
+      rateBps: receipt.commissionRateBps,
+      currency: receipt.currency,
+      ledgerTransactionId: posted.id,
     };
   }
 
   async topUpWithReceipt(params: RiderTopUpParams): Promise<AgentTopUpResponse> {
+    // Read first: a misconfigured commission fails the request before any money moves.
+    const commissionConfig = readAgentCommissionConfig();
     const scopedKey = this.scopeKey(params.actorUserId, params.idempotencyKey);
     const quote = quoteTopUp(params.amount, params.discountCode);
 
@@ -100,7 +130,7 @@ export class ReceiptsService {
     }
 
     try {
-      return await this.issueTopUp(params, quote, scopedKey);
+      return await this.issueTopUp(params, quote, scopedKey, commissionConfig);
     } catch (error) {
       // Two concurrent requests with the same key: the loser hits the unique index — return the winner's result.
       if (scopedKey && error instanceof ConflictException) {
@@ -117,6 +147,7 @@ export class ReceiptsService {
     params: RiderTopUpParams,
     quote: ReturnType<typeof quoteTopUp>,
     idempotencyKey: string | undefined,
+    commissionConfig: AgentCommissionConfig,
   ): Promise<AgentTopUpResponse> {
     const locale = parseReceiptLocale(params.locale, readReceiptDefaultLocale());
 
@@ -164,6 +195,20 @@ export class ReceiptsService {
         description: params.note,
       });
 
+      // The agent earns commission on the float they gave out (cash collected), never on a
+      // company-funded discount. Posted in this same DB transaction, so both land or neither does.
+      const commissionQuote = quoteAgentCommission(quote.cashCollected, commissionConfig);
+      const commissionTransaction =
+        commissionQuote.amount > 0
+          ? await this.ledger.creditAgentCommissionInTx(tx, {
+              agentWalletId: params.agentWalletId,
+              topUpTransactionId: transaction.id,
+              amount: commissionQuote.amount,
+              actorUserId: params.actorUserId,
+              description: `Commission ${formatCommissionRate(commissionQuote.rateBps)} on ${receiptNumber}`,
+            })
+          : null;
+
       // Our row lock is held until commit, so this is exact: before = after - credit.
       const updatedWallet = await tx.orm.public.Wallet.first({ id: target.id });
       const balanceAfter = Number(updatedWallet?.balance ?? 0);
@@ -205,10 +250,23 @@ export class ReceiptsService {
         discountCode: quote.discountCode,
         pricingVersion: quote.pricingVersion,
         locale,
+        commissionRateBps: commissionQuote.rateBps,
+        commissionAmount: asNumeric(commissionQuote.amount),
         document: serializeReceiptDocument(document),
       });
 
-      return { transaction, receipt: document };
+      return {
+        transaction,
+        receipt: document,
+        commission: commissionTransaction
+          ? {
+              amount: commissionQuote.amount,
+              rateBps: commissionQuote.rateBps,
+              currency: target.currency,
+              ledgerTransactionId: commissionTransaction.id,
+            }
+          : null,
+      };
     });
   }
 

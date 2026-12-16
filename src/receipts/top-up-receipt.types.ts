@@ -50,9 +50,19 @@ export type AgentTopUpReceiptDocument = {
   textLines: string[];
 };
 
+/** Commission paid to the agent for one top-up. Never printed on the customer's receipt. */
+export type AgentTopUpCommission = {
+  amount: number;
+  rateBps: number;
+  currency: string;
+  ledgerTransactionId: number;
+};
+
 export type AgentTopUpResponse = {
   transaction: import('../prisma/types.js').LedgerTransaction;
   receipt: AgentTopUpReceiptDocument | null;
+  /** `null` when commission is off or rounds down to nothing for this top-up. */
+  commission: AgentTopUpCommission | null;
 };
 
 export function parseReceiptDocument(raw: string): AgentTopUpReceiptDocument {

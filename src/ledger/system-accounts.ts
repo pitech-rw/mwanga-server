@@ -4,6 +4,7 @@ import type { db as Db } from '../prisma/db.js';
 import { PrismaService } from '../prisma.service.js';
 import { SALE_NUMBER_SEQUENCE, TOP_UP_RECEIPT_SEQUENCE } from '../receipts/receipt-sequence.js';
 import {
+  AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE,
   BIKE_SALES_ACCOUNT_CODE,
   BIKE_SALES_COLLECTIONS_ACCOUNT_CODE,
   COMPANY_FLOAT_SOURCE_REVENUE_CODE,
@@ -24,6 +25,7 @@ export const SYSTEM_LEDGER_ACCOUNTS: readonly { code: string; name: string; kind
   { code: DEFAULT_REVENUE_ACCOUNT_CODE, name: 'Swap Fees', kind: 'revenue' },
   { code: TAX_PAYABLE_ACCOUNT_CODE, name: 'VAT Payable', kind: 'liability' },
   { code: PROMO_EXPENSE_ACCOUNT_CODE, name: 'Top-up Promotions', kind: 'expense' },
+  { code: AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE, name: 'Agent Commissions', kind: 'expense' },
   { code: FORFEITED_BALANCES_ACCOUNT_CODE, name: 'Forfeited Balances', kind: 'revenue' },
   { code: COMPANY_FLOAT_SOURCE_REVENUE_CODE, name: 'Bank Deposits Clearing', kind: 'clearing' },
   { code: BIKE_SALES_ACCOUNT_CODE, name: 'Bike Sales', kind: 'revenue' },

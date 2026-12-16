@@ -162,7 +162,75 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
     });
   });
 
-  it('swapRevenue: UTC daily buckets of fees, VAT and refunds within [from, to)', async () => {
+  it('agentStatement & agentCommissions: commission is its own line, checked against receipts', async () => {
+    await withRollback(async (service, tx) => {
+      const o = tx.orm.public;
+      const at = new Date('2031-02-01T09:00:00Z');
+      const user = await createUser(tx, 'agent');
+      const agent = await o.Agent.create({ name: `${ref}-c`, status: 'active', userId: user.id });
+      const idleUser = await createUser(tx, 'agent');
+      const idle = await o.Agent.create({ name: `${ref}-idle`, status: 'active', userId: idleUser.id });
+      const wallet = await o.Wallet.create({ agentId: agent.id, balance: '70.60', currency: DEFAULT_CURRENCY });
+
+      const post = async (kind: 'float_topup' | 'agent_topup' | 'agent_commission', direction: 'debit' | 'credit', amount: string) => {
+        const t = await o.LedgerTransaction.create({ kind, createdAt: at, walletId: wallet.id });
+        await o.LedgerLine.create({ transactionId: t.id, direction, amount, walletId: wallet.id });
+        return t;
+      };
+      await post('float_topup', 'credit', '100.00');
+      const sale = await post('agent_topup', 'debit', '30.00');
+      await post('agent_commission', 'credit', '0.60');
+      await o.AgentTopUpReceipt.create({
+        receiptNumber: `${ref}-c1`,
+        ledgerTransactionId: sale.id,
+        agentId: agent.id,
+        actorUserId: user.id,
+        walletId: wallet.id,
+        currency: DEFAULT_CURRENCY,
+        cashCollected: '30.00',
+        walletCredit: '30.00',
+        balanceBefore: '0.00',
+        balanceAfter: '30.00',
+        pricingVersion: 'test',
+        document: '{}',
+        commissionRateBps: 200,
+        commissionAmount: '0.60',
+        createdAt: at,
+      });
+
+      expect(await service.agentStatement(agent.id, {})).toMatchObject({
+        floatBought: 100,
+        cashCollectedLedger: 30,
+        commissionEarnedLedger: 0.6,
+        commissionOnReceipts: 0.6,
+        commissionMatchesLedger: true,
+        otherMovements: 0, // commission is no longer lumped in here
+        floatOnHand: 70.6,
+        reconciled: true, // 100 − 30 + 0.60 = 70.60
+      });
+
+      const report = await service.agentCommissions({ from: '2031-02-01', to: '2031-02-02' });
+      expect(report.agents.find((row) => row.agentId === agent.id)).toMatchObject({
+        name: `${ref}-c`,
+        topUps: 1,
+        cashCollected: 30,
+        commission: 0.6,
+        floatOnHand: 70.6,
+      });
+      // An agent with no wallet and no top-ups is still listed, with zeros.
+      expect(report.agents.find((row) => row.agentId === idle.id)).toMatchObject({
+        topUps: 0,
+        cashCollected: 0,
+        commission: 0,
+        floatOnHand: 0,
+      });
+
+      const before = await service.agentCommissions({ from: '2031-01-01', to: '2031-02-01' });
+      expect(before.agents.find((row) => row.agentId === agent.id)).toMatchObject({ topUps: 0, commission: 0 });
+    });
+  });
+
+  it('swapRevenue: daily buckets (UTC or tz) of fees, VAT and refunds within [from, to)', async () => {
     await withRollback(async (service, tx) => {
       const o = tx.orm.public;
       const revenue = await revenueAccount(tx, 'swap_fees');
@@ -210,6 +278,16 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
         },
       ]);
       expect(report.totals).toEqual({ netRevenue: 6, netVat: 1.08 });
+      expect(report.timeZone).toBe('UTC');
+
+      // Kigali is UTC+2: the swap at 23:59 UTC on the 1st happened on the 2nd there.
+      const kigali = await service.swapRevenue({ from: '2031-01-01', to: '2031-01-03', tz: 'Africa/Kigali' });
+      expect(kigali.timeZone).toBe('Africa/Kigali');
+      expect(kigali.daily.map((d) => [d.date, d.swapsCaptured, d.refunds, d.netRevenue, d.netVat])).toEqual([
+        ['2031-01-01', 1, 0, 2, 0.36],
+        ['2031-01-02', 2, 1, 4, 0.72],
+      ]);
+      expect(kigali.totals).toEqual(report.totals);
     });
   });
 });

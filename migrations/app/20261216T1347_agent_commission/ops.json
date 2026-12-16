@@ -1,0 +1,239 @@
+[
+  {
+    "id": "dropCheckConstraint.LedgerTransaction.LedgerTransaction_kind_check_36f0de27",
+    "label": "Drop check constraint \"LedgerTransaction_kind_check_36f0de27\" on \"LedgerTransaction\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "LedgerTransaction_kind_check_36f0de27",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerTransaction_kind_check_36f0de27\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_36f0de27",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"LedgerTransaction_kind_check_36f0de27\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"LedgerTransaction_kind_check_36f0de27\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" DROP CONSTRAINT \"LedgerTransaction_kind_check_36f0de27\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"LedgerTransaction_kind_check_36f0de27\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_36f0de27",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerTransaction_kind_check_36f0de27\" on \"LedgerTransaction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.AgentTopUpReceipt.commissionAmount",
+    "label": "Add column \"commissionAmount\" to \"AgentTopUpReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "commissionAmount",
+        "table": "AgentTopUpReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"commissionAmount\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionAmount"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"commissionAmount\" on \"AgentTopUpReceipt\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"commissionAmount\"",
+        "sql": "ALTER TABLE \"public\".\"AgentTopUpReceipt\" ADD COLUMN \"commissionAmount\" numeric(10,2) DEFAULT '0.00'::numeric(10,2) NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"commissionAmount\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionAmount"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"commissionAmount\" on \"AgentTopUpReceipt\""
+        }
+      },
+      {
+        "description": "verify column \"commissionAmount\" has type \"numeric(10,2)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionAmount",
+          "numeric(10,2)"
+        ]
+      },
+      {
+        "description": "verify column \"commissionAmount\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionAmount",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.AgentTopUpReceipt.commissionRateBps",
+    "label": "Add column \"commissionRateBps\" to \"AgentTopUpReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "commissionRateBps",
+        "table": "AgentTopUpReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"commissionRateBps\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionRateBps"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"commissionRateBps\" on \"AgentTopUpReceipt\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"commissionRateBps\"",
+        "sql": "ALTER TABLE \"public\".\"AgentTopUpReceipt\" ADD COLUMN \"commissionRateBps\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"commissionRateBps\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionRateBps"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"commissionRateBps\" on \"AgentTopUpReceipt\""
+        }
+      },
+      {
+        "description": "verify column \"commissionRateBps\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionRateBps",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"commissionRateBps\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "AgentTopUpReceipt",
+          "commissionRateBps",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.LedgerTransaction.LedgerTransaction_kind_check_0fa80813",
+    "label": "Add check constraint \"LedgerTransaction_kind_check_0fa80813\" on \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "LedgerTransaction_kind_check_0fa80813",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerTransaction_kind_check_0fa80813\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_0fa80813",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerTransaction_kind_check_0fa80813\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"LedgerTransaction_kind_check_0fa80813\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD CONSTRAINT \"LedgerTransaction_kind_check_0fa80813\" CHECK (\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'swap_refund', 'forfeiture', 'adjustment', 'bike_sale_payment', 'bike_sale_refund', 'agent_commission'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"LedgerTransaction_kind_check_0fa80813\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "LedgerTransaction_kind_check_0fa80813",
+          "public",
+          "\"public\".\"LedgerTransaction\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

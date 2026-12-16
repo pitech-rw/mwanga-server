@@ -373,6 +373,10 @@
               {
                 "name": "bike_sale_refund",
                 "value": "bike_sale_refund"
+              },
+              {
+                "name": "agent_commission",
+                "value": "agent_commission"
               }
             ]
           },
@@ -799,6 +803,24 @@
                   }
                 }
               },
+              "commissionAmount": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                }
+              },
+              "commissionRateBps": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -1039,6 +1061,12 @@
                 },
                 "cashCollected": {
                   "column": "cashCollected"
+                },
+                "commissionAmount": {
+                  "column": "commissionAmount"
+                },
+                "commissionRateBps": {
+                  "column": "commissionRateBps"
                 },
                 "createdAt": {
                   "column": "createdAt"
@@ -6575,6 +6603,28 @@
                     "scale": 2
                   }
                 },
+                "commissionAmount": {
+                  "codecId": "pg/numeric@1",
+                  "dataType": "pg/numeric",
+                  "default": {
+                    "kind": "literal",
+                    "value": "0.00"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                },
+                "commissionRateBps": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
                 "createdAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -8700,8 +8750,8 @@
                   "prefix": "LedgerTransaction_fundingMethod_check"
                 },
                 {
-                  "expression": "\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'swap_refund', 'forfeiture', 'adjustment', 'bike_sale_payment', 'bike_sale_refund')",
-                  "name": "LedgerTransaction_kind_check_36f0de27",
+                  "expression": "\"kind\" IN ('float_topup', 'agent_topup', 'swap_fee', 'swap_refund', 'forfeiture', 'adjustment', 'bike_sale_payment', 'bike_sale_refund', 'agent_commission')",
+                  "name": "LedgerTransaction_kind_check_0fa80813",
                   "prefix": "LedgerTransaction_kind_check"
                 }
               ],
@@ -11264,7 +11314,8 @@
                 "forfeiture",
                 "adjustment",
                 "bike_sale_payment",
-                "bike_sale_refund"
+                "bike_sale_refund",
+                "agent_commission"
               ]
             },
             "PaymentStatus": {
@@ -11371,7 +11422,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "0d2115286f9f0125c8670cb2b252826295a94b57d8f8539c2520eecfe37e1c96"
+    "storageHash": "eba9ccb69146c3c18c0b8f9c22f724cfa6e95882c1dd2c90decf8d9a35490546"
   },
   "execution": {
     "executionHash": "a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9",

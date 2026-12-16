@@ -8,6 +8,7 @@ import { signedDeltaForLine } from './ledger-balance.js';
 import { centsToNumeric, fromCents, hasAtMostTwoDecimals, toCents } from './money.js';
 import type { LedgerLineInput, LedgerTransactionWithLines, PostTransactionInput } from './ledger.types.js';
 import {
+  AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE,
   BIKE_SALES_ACCOUNT_CODE,
   BIKE_SALES_COLLECTIONS_ACCOUNT_CODE,
   COMPANY_FLOAT_SOURCE_REVENUE_CODE,
@@ -161,6 +162,19 @@ export class LedgerService {
       }
       if (!input.externalReference?.trim()) {
         apiBadRequest(LedgerCodes.agentTopUpReferenceRequired);
+      }
+    }
+
+    if (input.kind === 'agent_commission') {
+      // Company commission expense -> exactly one (agent float) wallet.
+      const ok =
+        input.lines.length === 2 &&
+        debits.length === 1 &&
+        debits[0]!.revenueAccountId != null &&
+        credits.length === 1 &&
+        credits[0]!.walletId != null;
+      if (!ok) {
+        apiBadRequest(LedgerCodes.agentCommissionAccounts);
       }
     }
 
@@ -443,6 +457,55 @@ export class LedgerService {
       idempotencyKey: params.idempotencyKey,
       description: params.description,
       lines,
+    });
+  }
+
+  static agentCommissionIdempotencyKey(topUpTransactionId: number): string {
+    return `agent-commission:${topUpTransactionId}`;
+  }
+
+  /**
+   * Pays an agent's commission on one top-up into their float wallet (e-value), funded by the
+   * `agent_commissions` expense account. The idempotency key `agent-commission:<topUpTxId>` makes a
+   * second commission for the same top-up fail at the database (unique), even if callers race.
+   */
+  async creditAgentCommissionInTx(
+    tx: LedgerTx,
+    params: {
+      agentWalletId: number;
+      topUpTransactionId: number;
+      amount: number;
+      actorUserId: number;
+      description?: string;
+    },
+  ): Promise<LedgerTransactionWithLines> {
+    if (!(params.amount > 0)) {
+      apiBadRequest(LedgerCodes.positiveAmount);
+    }
+
+    const wallet = await tx.orm.public.Wallet.first({ id: params.agentWalletId });
+    if (!wallet) {
+      throw new NotFoundException(`Wallet ${params.agentWalletId} not found`);
+    }
+    if (wallet.agentId == null) {
+      apiBadRequest(LedgerCodes.sourceNotAgentFloat);
+    }
+
+    const expense = await this.resolveSystemAccount(tx, AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE);
+    if (wallet.currency !== expense.currency) {
+      apiBadRequest(LedgerCodes.currencyMismatchWalletRevenue);
+    }
+
+    return this.postTransaction(tx, {
+      kind: 'agent_commission',
+      walletId: wallet.id,
+      actorUserId: params.actorUserId,
+      idempotencyKey: LedgerService.agentCommissionIdempotencyKey(params.topUpTransactionId),
+      description: params.description,
+      lines: [
+        { direction: 'debit', amount: params.amount, revenueAccountId: expense.id },
+        { direction: 'credit', amount: params.amount, walletId: wallet.id },
+      ],
     });
   }
 
@@ -743,12 +806,13 @@ export class LedgerService {
 
   async listTransactionsForActor(
     actorUserId: number,
-    options?: { kind?: LedgerTransaction['kind'] },
+    options?: { kinds?: readonly LedgerTransaction['kind'][] },
     limit = 100,
   ) {
-    const query = { actorUserId, ...(options?.kind ? { kind: options.kind } : {}) };
-    return this.prisma.db.orm.public.LedgerTransaction.include('lines')
-      .where(query)
+    const kinds = options?.kinds?.length ? [...options.kinds] : null;
+    const byActor = this.prisma.db.orm.public.LedgerTransaction.include('lines').where({ actorUserId });
+    const query = kinds ? byActor.where((row) => row.kind.in(kinds)) : byActor;
+    return query
       .orderBy((row) => row.id.desc())
       .limit(limit)
       .all();

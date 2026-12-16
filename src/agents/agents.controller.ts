@@ -25,8 +25,9 @@ import { PERMISSIONS } from '../auth/permission-catalog.js';
 import { RequirePermissions } from '../auth/require-permissions.decorator.js';
 import type { Agent, AgentTopUpReceipt, LedgerTransaction } from '../prisma/types.js';
 import type { AgentTopUpReceiptDocument, AgentTopUpResponse } from '../receipts/top-up-receipt.types.js';
+import { ReconciliationRangeQueryDto } from '../reconciliation/reconciliation-range.dto.js';
 import { AgentTopUpDto, TopUpTargetQueryDto } from './agent-top-up.dto.js';
-import { AgentsService, type TopUpTarget } from './agents.service.js';
+import { AgentsService, type AgentCommissionReport, type TopUpTarget } from './agents.service.js';
 import { CreateAgentDto } from './create-agent.dto.js';
 import { UpdateAgentDto } from './update-agent.dto.js';
 
@@ -78,10 +79,24 @@ export class AgentsController {
 
   @Get('me/transactions')
   @RequirePermissions(PERMISSIONS.wallets.read)
-  @ApiOperation({ summary: 'Ledger entries for top-ups performed by the signed-in agent' })
-  @ApiOkResponse({ description: 'Agent top-up transactions (newest first)' })
+  @ApiOperation({ summary: 'Ledger entries for top-ups performed by the signed-in agent, and their commission' })
+  @ApiOkResponse({ description: 'Agent top-up and commission transactions (newest first)' })
   listMyTransactions(@CurrentUser() user: AuthenticatedUser): Promise<LedgerTransaction[]> {
     return this.agentsService.listMyTransactions(user.sub);
+  }
+
+  @Get('me/commissions')
+  @RequirePermissions(PERMISSIONS.wallets.agentTopup)
+  @ApiOperation({
+    summary: 'Commission earned by the signed-in agent',
+    description:
+      'Totals for `[from, to)` and one row per top-up (newest first, at most 500; `truncated` when there are more). `rateBps` is the rate in force now; each row carries the rate it was paid at.',
+  })
+  myCommissions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() range: ReconciliationRangeQueryDto,
+  ): Promise<AgentCommissionReport> {
+    return this.agentsService.myCommissions(user.sub, range);
   }
 
   @Get()

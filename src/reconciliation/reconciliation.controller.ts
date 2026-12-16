@@ -23,12 +23,23 @@ export class ReconciliationController {
     return this.reconciliation.summary();
   }
 
+  @Get('agent-commissions')
+  @RequirePermissions(PERMISSIONS.reconciliation.read)
+  @ApiOperation({
+    summary: 'Commission paid per agent over a period',
+    description:
+      'For every agent: top-ups, cash collected and commission earned in `[from, to)` (from top-up receipts), plus float on hand now. Agents with no top-ups in the range show zeros.',
+  })
+  agentCommissions(@Query() range: ReconciliationRangeQueryDto) {
+    return this.reconciliation.agentCommissions(range);
+  }
+
   @Get('agents/:agentId/statement')
   @RequirePermissions(PERMISSIONS.reconciliation.read)
   @ApiOperation({
     summary: 'Agent cash & float statement',
     description:
-      'Float bought, cash collected from riders/owners (receipts), promo absorbed by the company, wallet credit issued and float on hand. `reconciled` is true when float bought − cash collected = float on hand.',
+      'Float bought, cash collected from riders/owners (receipts), promo absorbed by the company, commission earned (ledger vs receipts), wallet credit issued and float on hand. `reconciled` is true when float bought − cash collected + commission + other movements = float on hand.',
   })
   @ApiParam({ name: 'agentId', type: Number })
   agentStatement(

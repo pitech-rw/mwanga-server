@@ -1,12 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { param } from '@prisma/orm-postgres/relational-core/expression';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { apiBadRequest } from '../errors/api-error.js';
 import { AgentsCodes } from '../errors/codes.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
 import { agentReadScope, denyOrNotFoundForScopedRead } from '../auth/read-scope.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { fromCents, toCents } from '../ledger/money.js';
+import { readAgentCommissionConfig } from '../receipts/agent-commission.js';
 import { ReceiptsService } from '../receipts/receipts.service.js';
 import type { AgentTopUpResponse } from '../receipts/top-up-receipt.types.js';
+import { INT4, rangeEcho, rangeParams } from '../reconciliation/range-params.js';
+import type { ReconciliationRangeQueryDto } from '../reconciliation/reconciliation-range.dto.js';
 import { asNumeric, isUniqueViolation, withoutUndefined } from '../prisma/errors.js';
 import type { Agent, AgentTopUpReceipt, LedgerTransaction, SafeUser } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
@@ -20,6 +25,30 @@ export type TopUpTarget = {
   name: string;
   walletId: number;
   currency: string;
+};
+
+/** Rows returned by `GET /agents/me/commissions`; totals always cover the whole range. */
+export const MY_COMMISSION_ROWS_LIMIT = 500;
+
+export type AgentCommissionRow = {
+  receiptNumber: string;
+  createdAt: string;
+  customerKind: 'rider' | 'owner';
+  customerName: string;
+  cashCollected: number;
+  rateBps: number;
+  commission: number;
+};
+
+export type AgentCommissionReport = {
+  range: { from: string | null; to: string | null };
+  currency: string;
+  /** The rate in force now; each row carries the rate it was paid at. */
+  rateBps: number;
+  totals: { topUps: number; cashCollected: number; commission: number };
+  rows: AgentCommissionRow[];
+  /** More than `MY_COMMISSION_ROWS_LIMIT` top-ups in the range: only the newest rows are listed. */
+  truncated: boolean;
 };
 
 @Injectable()
@@ -200,8 +229,90 @@ export class AgentsService {
     return this.ownerTarget(owner.id, owner.name);
   }
 
+  /** Top-ups the agent sent and the commission credited to their float for them, newest first. */
   async listMyTransactions(actorUserId: number): Promise<LedgerTransaction[]> {
-    return this.ledger.listTransactionsForActor(actorUserId, { kind: 'agent_topup' });
+    return this.ledger.listTransactionsForActor(actorUserId, {
+      kinds: ['agent_topup', 'agent_commission'],
+    });
+  }
+
+  /** Commission the signed-in agent earned in `[from, to)`: totals plus one row per top-up. */
+  async myCommissions(actorUserId: number, range: ReconciliationRangeQueryDto): Promise<AgentCommissionReport> {
+    const rateBps = readAgentCommissionConfig().rateBps;
+    const agent = await this.prisma.db.orm.public.Agent.include('wallet').first({ userId: actorUserId });
+    if (!agent?.wallet) {
+      apiBadRequest(AgentsCodes.floatWalletMissing);
+    }
+
+    const db = this.prisma.db;
+    const agentId = param(agent.id, INT4);
+    const { from, to } = rangeParams(range);
+    const [totals, rows] = await Promise.all([
+      db
+        .query(
+          db.raw.sql`
+            SELECT COUNT(*)::int AS "topUps",
+                   COALESCE(SUM(r."cashCollected"), 0) AS "cashCollected",
+                   COALESCE(SUM(r."commissionAmount"), 0) AS "commission"
+              FROM "public"."AgentTopUpReceipt" r
+             WHERE r."agentId" = ${agentId}
+               AND r."createdAt" >= ${from}
+               AND r."createdAt" < ${to}`
+            .returnsRow({ topUps: 'pg/int4@1', cashCollected: 'pg/numeric@1', commission: 'pg/numeric@1' })
+            .build(),
+        )
+        .first(),
+      // Customer names come from the live rows, so an erased account shows its placeholder name.
+      db.query(
+        db.raw.sql`
+          SELECT r."receiptNumber" AS "receiptNumber",
+                 r."createdAt" AS "createdAt",
+                 CASE WHEN r."ownerId" IS NOT NULL THEN 'owner' ELSE 'rider' END AS "customerKind",
+                 COALESCE(o."name", NULLIF(TRIM(CONCAT_WS(' ', u."firstName", u."lastName")), ''), u."username", '') AS "customerName",
+                 r."cashCollected" AS "cashCollected",
+                 r."commissionRateBps" AS "rateBps",
+                 r."commissionAmount" AS "commission"
+            FROM "public"."AgentTopUpReceipt" r
+            LEFT JOIN "public"."User" u ON u."id" = r."riderUserId"
+            LEFT JOIN "public"."Owner" o ON o."id" = r."ownerId"
+           WHERE r."agentId" = ${agentId}
+             AND r."createdAt" >= ${from}
+             AND r."createdAt" < ${to}
+           ORDER BY r."id" DESC
+           LIMIT ${param(MY_COMMISSION_ROWS_LIMIT + 1, INT4)}`
+          .returnsRow({
+            receiptNumber: 'pg/text@1',
+            createdAt: 'pg/timestamptz-date@1',
+            customerKind: 'pg/text@1',
+            customerName: 'pg/text@1',
+            cashCollected: 'pg/numeric@1',
+            rateBps: 'pg/int4@1',
+            commission: 'pg/numeric@1',
+          })
+          .build(),
+      ),
+    ]);
+
+    return {
+      range: rangeEcho(range),
+      currency: agent.wallet.currency,
+      rateBps,
+      totals: {
+        topUps: totals?.topUps ?? 0,
+        cashCollected: fromCents(toCents(totals?.cashCollected ?? 0)),
+        commission: fromCents(toCents(totals?.commission ?? 0)),
+      },
+      rows: rows.slice(0, MY_COMMISSION_ROWS_LIMIT).map((row) => ({
+        receiptNumber: row.receiptNumber,
+        createdAt: row.createdAt.toISOString(),
+        customerKind: row.customerKind === 'owner' ? 'owner' : 'rider',
+        customerName: row.customerName,
+        cashCollected: fromCents(toCents(row.cashCollected)),
+        rateBps: row.rateBps,
+        commission: fromCents(toCents(row.commission)),
+      })),
+      truncated: rows.length > MY_COMMISSION_ROWS_LIMIT,
+    };
   }
 
   async topUp(actorUserId: number, dto: AgentTopUpDto): Promise<AgentTopUpResponse> {

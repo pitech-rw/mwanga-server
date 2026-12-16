@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'0d2115286f9f0125c8670cb2b252826295a94b57d8f8539c2520eecfe37e1c96'>;
+  StorageHashBase<'eba9ccb69146c3c18c0b8f9c22f724cfa6e95882c1dd2c90decf8d9a35490546'>;
 export type ExecutionHash =
   ExecutionHashBase<'a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9'>;
 export type ProfileHash =
@@ -352,7 +352,8 @@ type FieldTypeOverrides = {
             | 'forfeiture'
             | 'adjustment'
             | 'bike_sale_payment'
-            | 'bike_sale_refund';
+            | 'bike_sale_refund'
+            | 'agent_commission';
           readonly input:
             | 'float_topup'
             | 'agent_topup'
@@ -361,7 +362,8 @@ type FieldTypeOverrides = {
             | 'forfeiture'
             | 'adjustment'
             | 'bike_sale_payment'
-            | 'bike_sale_refund';
+            | 'bike_sale_refund'
+            | 'agent_commission';
         };
       };
       readonly Sale: {
@@ -539,7 +541,8 @@ type ColumnTypeOverrides = {
           | 'forfeiture'
           | 'adjustment'
           | 'bike_sale_payment'
-          | 'bike_sale_refund';
+          | 'bike_sale_refund'
+          | 'agent_commission';
         readonly input:
           | 'float_topup'
           | 'agent_topup'
@@ -548,7 +551,8 @@ type ColumnTypeOverrides = {
           | 'forfeiture'
           | 'adjustment'
           | 'bike_sale_payment'
-          | 'bike_sale_refund';
+          | 'bike_sale_refund'
+          | 'agent_commission';
       };
     };
     readonly Sale: {
@@ -665,6 +669,8 @@ export namespace Models {
     balanceAfter: FieldOutputTypes['public']['AgentTopUpReceipt']['balanceAfter'];
     balanceBefore: FieldOutputTypes['public']['AgentTopUpReceipt']['balanceBefore'];
     cashCollected: FieldOutputTypes['public']['AgentTopUpReceipt']['cashCollected'];
+    commissionAmount: FieldOutputTypes['public']['AgentTopUpReceipt']['commissionAmount'];
+    commissionRateBps: FieldOutputTypes['public']['AgentTopUpReceipt']['commissionRateBps'];
     createdAt: FieldOutputTypes['public']['AgentTopUpReceipt']['createdAt'];
     currency: FieldOutputTypes['public']['AgentTopUpReceipt']['currency'];
     discountAmount: FieldOutputTypes['public']['AgentTopUpReceipt']['discountAmount'];
@@ -1389,6 +1395,27 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/numeric@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                  readonly many: false;
+                };
+                readonly commissionAmount: {
+                  readonly dataType: 'pg/numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/numeric@1', '0.00'>;
+                  };
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                  readonly many: false;
+                };
+                readonly commissionRateBps: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
                   readonly many: false;
                 };
                 readonly createdAt: {
@@ -4994,6 +5021,7 @@ type ContractBase = Omit<
                 'adjustment',
                 'bike_sale_payment',
                 'bike_sale_refund',
+                'agent_commission',
               ];
             };
             readonly PaymentStatus: {
@@ -5269,6 +5297,18 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
                 };
               };
+              readonly commissionAmount: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+              };
+              readonly commissionRateBps: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -5426,6 +5466,8 @@ type ContractBase = Omit<
                 readonly balanceAfter: { readonly column: 'balanceAfter' };
                 readonly balanceBefore: { readonly column: 'balanceBefore' };
                 readonly cashCollected: { readonly column: 'cashCollected' };
+                readonly commissionAmount: { readonly column: 'commissionAmount' };
+                readonly commissionRateBps: { readonly column: 'commissionRateBps' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly currency: { readonly column: 'currency' };
                 readonly discountAmount: { readonly column: 'discountAmount' };
@@ -8820,6 +8862,7 @@ type ContractBase = Omit<
               { readonly name: 'adjustment'; readonly value: 'adjustment' },
               { readonly name: 'bike_sale_payment'; readonly value: 'bike_sale_payment' },
               { readonly name: 'bike_sale_refund'; readonly value: 'bike_sale_refund' },
+              { readonly name: 'agent_commission'; readonly value: 'agent_commission' },
             ];
           };
           readonly PaymentStatus: {
@@ -8993,6 +9036,7 @@ type ContractBase = Omit<
             { readonly name: 'adjustment'; readonly value: 'adjustment' },
             { readonly name: 'bike_sale_payment'; readonly value: 'bike_sale_payment' },
             { readonly name: 'bike_sale_refund'; readonly value: 'bike_sale_refund' },
+            { readonly name: 'agent_commission'; readonly value: 'agent_commission' },
           ];
           readonly PaymentStatus: readonly [
             { readonly name: 'pending'; readonly value: 'pending' },

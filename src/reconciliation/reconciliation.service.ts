@@ -4,8 +4,8 @@ import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { fromCents, toCents } from '../ledger/money.js';
 import { DEFAULT_REVENUE_ACCOUNT_CODE, TAX_PAYABLE_ACCOUNT_CODE } from '../ledger/ledger.types.js';
 import { PrismaService } from '../prisma.service.js';
-import { INT4, rangeEcho, rangeParams } from './range-params.js';
-import type { ReconciliationRangeQueryDto } from './reconciliation-range.dto.js';
+import { INT4, TEXT, rangeEcho, rangeParams } from './range-params.js';
+import type { ReconciliationRangeQueryDto, SwapRevenueQueryDto } from './reconciliation-range.dto.js';
 
 type AccountKind = 'wallet' | 'company' | 'revenue';
 
@@ -228,7 +228,7 @@ export class ReconciliationService {
         SELECT a."id" AS "agentId",
                a."name" AS "name",
                a."status" AS "status",
-               COALESCE(w."currency", ${param(DEFAULT_CURRENCY, { codecId: 'pg/text@1' })}) AS "currency",
+               COALESCE(w."currency", ${param(DEFAULT_CURRENCY, TEXT)}) AS "currency",
                COALESCE(w."balance", 0) AS "floatOnHand",
                COUNT(r."id")::int AS "topUps",
                COALESCE(SUM(r."cashCollected"), 0) AS "cashCollected",
@@ -278,7 +278,9 @@ export class ReconciliationService {
     };
   }
 
-  async swapRevenue(range: ReconciliationRangeQueryDto) {
+  /** Daily swap revenue in `[from, to)`; days are counted in `tz` (default UTC). */
+  async swapRevenue(range: SwapRevenueQueryDto) {
+    const timeZone = range.tz ?? 'UTC';
     const [revenue, tax] = await Promise.all([
       this.orm.RevenueAccount.where({ code: DEFAULT_REVENUE_ACCOUNT_CODE }).first(),
       this.orm.RevenueAccount.where({ code: TAX_PAYABLE_ACCOUNT_CODE }).first(),
@@ -291,7 +293,7 @@ export class ReconciliationService {
     const [dayRows, mismatchRows] = await Promise.all([
       this.db.query(
         this.db.raw.sql`
-          SELECT to_char(t."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "date",
+          SELECT to_char(t."createdAt" AT TIME ZONE ${param(timeZone, TEXT)}, 'YYYY-MM-DD') AS "date",
                  t."kind"::text AS "kind",
                  COUNT(DISTINCT t."id")::int AS "count",
                  COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${revenueId}), 0) AS "revenue",
@@ -383,6 +385,7 @@ export class ReconciliationService {
 
     return {
       range: rangeEcho(range),
+      timeZone,
       daily,
       totals: {
         netRevenue: fromCents(daily.reduce((s, d) => s + toCents(d.netRevenue), 0)),

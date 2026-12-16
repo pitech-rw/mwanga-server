@@ -230,7 +230,7 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
     });
   });
 
-  it('swapRevenue: UTC daily buckets of fees, VAT and refunds within [from, to)', async () => {
+  it('swapRevenue: daily buckets (UTC or tz) of fees, VAT and refunds within [from, to)', async () => {
     await withRollback(async (service, tx) => {
       const o = tx.orm.public;
       const revenue = await revenueAccount(tx, 'swap_fees');
@@ -278,6 +278,16 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
         },
       ]);
       expect(report.totals).toEqual({ netRevenue: 6, netVat: 1.08 });
+      expect(report.timeZone).toBe('UTC');
+
+      // Kigali is UTC+2: the swap at 23:59 UTC on the 1st happened on the 2nd there.
+      const kigali = await service.swapRevenue({ from: '2031-01-01', to: '2031-01-03', tz: 'Africa/Kigali' });
+      expect(kigali.timeZone).toBe('Africa/Kigali');
+      expect(kigali.daily.map((d) => [d.date, d.swapsCaptured, d.refunds, d.netRevenue, d.netVat])).toEqual([
+        ['2031-01-01', 1, 0, 2, 0.36],
+        ['2031-01-02', 2, 1, 4, 0.72],
+      ]);
+      expect(kigali.totals).toEqual(report.totals);
     });
   });
 });

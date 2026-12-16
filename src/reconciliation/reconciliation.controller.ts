@@ -2,7 +2,7 @@ import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { PERMISSIONS } from '../auth/permission-catalog.js';
 import { RequirePermissions } from '../auth/require-permissions.decorator.js';
-import { ReconciliationRangeQueryDto } from './reconciliation-range.dto.js';
+import { ReconciliationRangeQueryDto, SwapRevenueQueryDto } from './reconciliation-range.dto.js';
 import { ReconciliationService } from './reconciliation.service.js';
 
 @ApiBearerAuth('JWT-auth')
@@ -54,9 +54,9 @@ export class ReconciliationController {
   @ApiOperation({
     summary: 'Daily swap revenue from the ledger, cross-checked against swap records',
     description:
-      'Per UTC day: fees captured, VAT, refunds and net revenue from ledger lines. `mismatches` lists swaps marked captured with no fee ledger transaction (or the reverse).',
+      'Per day in `tz` (an IANA time zone such as `Africa/Kigali`; default UTC): fees captured, VAT, refunds and net revenue from ledger lines, for `[from, to)`. `mismatches` lists swaps marked captured with no fee ledger transaction (or the reverse).',
   })
-  swapRevenue(@Query() range: ReconciliationRangeQueryDto) {
-    return this.reconciliation.swapRevenue(range);
+  swapRevenue(@Query() query: SwapRevenueQueryDto) {
+    return this.reconciliation.swapRevenue(query);
   }
 }

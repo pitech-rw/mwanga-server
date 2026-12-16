@@ -3,6 +3,7 @@ import type { ReconciliationRangeQueryDto } from './reconciliation-range.dto.js'
 
 export const TIMESTAMPTZ = { codecId: 'pg/timestamptz-date@1' } as const;
 export const INT4 = { codecId: 'pg/int4@1' } as const;
+export const TEXT = { codecId: 'pg/text@1' } as const;
 
 /** Postgres can't hold JS's extreme dates, so an open end is a far-off timestamp instead. */
 const RANGE_MIN = new Date('0001-01-01T00:00:00Z');

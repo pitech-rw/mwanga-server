@@ -45,6 +45,7 @@ export const UsersCodes = {
   riderAlreadyRegistered: 'users.riderAlreadyRegistered',
   adminAccountRequiresAdmin: 'users.adminAccountRequiresAdmin',
   cannotChangeOwnType: 'users.cannotChangeOwnType',
+  customerAccountsOnly: 'users.customerAccountsOnly',
 } as const;
 
 export const OwnersCodes = {
@@ -54,6 +55,7 @@ export const OwnersCodes = {
   duplicatePortalUser: 'owners.duplicatePortalUser',
   duplicateIdentity: 'owners.duplicateIdentity',
   riderNeedsAccount: 'owners.riderNeedsAccount',
+  hasSales: 'owners.hasSales',
 } as const;
 
 export const WalletsCodes = {
@@ -182,6 +184,32 @@ export const InventoryCodes = {
   bikeReturnRequiresStation: 'inventory.bikeReturnRequiresStation',
   transferSameWarehouse: 'inventory.transferSameWarehouse',
   transferItemNotInWarehouse: 'inventory.transferItemNotInWarehouse',
+  bikeIssueRequiresSale: 'inventory.bikeIssueRequiresSale',
+  bikeHeldBySale: 'inventory.bikeHeldBySale',
+  bikeHasSales: 'inventory.bikeHasSales',
+} as const;
+
+export const SalesCodes = {
+  ownerNotFound: 'sales.ownerNotFound',
+  ownerInactive: 'sales.ownerInactive',
+  bikeNotInStock: 'sales.bikeNotInStock',
+  bikeAlreadyHeld: 'sales.bikeAlreadyHeld',
+  totalNotPositive: 'sales.totalNotPositive',
+  amountPrecision: 'sales.amountPrecision',
+  instalmentTermsRequired: 'sales.instalmentTermsRequired',
+  instalmentTermsNotAllowed: 'sales.instalmentTermsNotAllowed',
+  depositOutOfRange: 'sales.depositOutOfRange',
+  instalmentsDoNotCoverBalance: 'sales.instalmentsDoNotCoverBalance',
+  invalidStatusTransition: 'sales.invalidStatusTransition',
+  termsLockedAfterPayment: 'sales.termsLockedAfterPayment',
+  paymentExceedsBalance: 'sales.paymentExceedsBalance',
+  nothingOwed: 'sales.nothingOwed',
+  ownerWalletMissing: 'sales.ownerWalletMissing',
+  handoverPaymentShort: 'sales.handoverPaymentShort',
+  idempotencyKeyReused: 'sales.idempotencyKeyReused',
+  notEditable: 'sales.notEditable',
+  closed: 'sales.closed',
+  bikeNotFound: 'sales.bikeNotFound',
 } as const;
 
 export const IncidentsCodes = {
@@ -235,6 +263,9 @@ export const LedgerCodes = {
   transferInvalid: 'ledger.transferInvalid',
   swapFeePositive: 'ledger.swapFeePositive',
   currencyMismatchWalletRevenue: 'ledger.currencyMismatchWalletRevenue',
+  salePaymentAccounts: 'ledger.salePaymentAccounts',
+  salePaymentReferenceRequired: 'ledger.salePaymentReferenceRequired',
+  salePaymentCurrencyMismatch: 'ledger.salePaymentCurrencyMismatch',
 } as const;
 
 export const ReceiptCodes = {

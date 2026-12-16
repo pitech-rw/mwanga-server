@@ -2,12 +2,14 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { apiBadRequest } from '../errors/api-error.js';
 import { LedgerCodes } from '../errors/codes.js';
 import { isUniqueViolation } from '../prisma/errors.js';
-import type { LedgerTransaction, Wallet } from '../prisma/types.js';
+import type { LedgerTransaction, SalePaymentMethod, Wallet } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { signedDeltaForLine } from './ledger-balance.js';
 import { centsToNumeric, fromCents, hasAtMostTwoDecimals, toCents } from './money.js';
 import type { LedgerLineInput, LedgerTransactionWithLines, PostTransactionInput } from './ledger.types.js';
 import {
+  BIKE_SALES_ACCOUNT_CODE,
+  BIKE_SALES_COLLECTIONS_ACCOUNT_CODE,
   COMPANY_FLOAT_SOURCE_REVENUE_CODE,
   DEFAULT_REVENUE_ACCOUNT_CODE,
   FORFEITED_BALANCES_ACCOUNT_CODE,
@@ -138,7 +140,8 @@ export class LedgerService {
       if (input.fundingMethod === 'mobile_money' && !input.payerPhone?.trim()) {
         apiBadRequest(LedgerCodes.floatTopUpPhoneRequired);
       }
-      if (input.fundingMethod !== 'cash' && !input.externalReference?.trim()) {
+      // Every funding method needs its proof: bank/mobile-money transaction id, or the cash receipt number.
+      if (!input.externalReference?.trim()) {
         apiBadRequest(LedgerCodes.floatTopUpReferenceRequired);
       }
     }
@@ -182,8 +185,31 @@ export class LedgerService {
       }
     }
 
-    const externalReference =
-      input.fundingMethod === 'cash' ? undefined : input.externalReference?.trim() || undefined;
+    if (input.kind === 'bike_sale_payment') {
+      // Owner wallet or sales-collections clearing -> bike_sales revenue.
+      const ok =
+        input.lines.length === 2 &&
+        credits.length === 1 &&
+        credits[0]!.revenueAccountId != null &&
+        debits[0]!.companyAccountId == null;
+      if (!ok) {
+        apiBadRequest(LedgerCodes.salePaymentAccounts);
+      }
+    }
+
+    if (input.kind === 'bike_sale_refund') {
+      const ok =
+        input.lines.length === 2 &&
+        debits.length === 1 &&
+        debits[0]!.revenueAccountId != null &&
+        credits[0]!.companyAccountId == null;
+      if (!ok) {
+        apiBadRequest(LedgerCodes.salePaymentAccounts);
+      }
+    }
+
+    // For cash this is the receipt number; unique like any other reference, so a receipt is recorded once.
+    const externalReference = input.externalReference?.trim() || undefined;
     const payerPhone =
       input.fundingMethod === 'mobile_money' ? input.payerPhone?.trim() || undefined : undefined;
 
@@ -548,6 +574,111 @@ export class LedgerService {
       ledgerTransaction,
       walletBalanceAfter: await this.walletBalance(tx, capture.walletId),
     };
+  }
+
+  /**
+   * Records money received against a bike sale. Revenue is recognised per payment (cash basis):
+   * - `wallet`: debit the owner's fleet wallet, credit `bike_sales`;
+   * - cash / mobile money / bank transfer: debit `bike_sales_collections` (clearing), credit `bike_sales`.
+   * Cash, mobile-money and bank payments need their proof (receipt number or provider reference),
+   * which is unique ledger-wide so the same receipt cannot be recorded twice. Wallet payments need none.
+   */
+  async recordSalePaymentInTx(
+    tx: LedgerTx,
+    params: {
+      saleId: number;
+      saleNumber: string;
+      currency: string;
+      amount: number;
+      method: SalePaymentMethod;
+      reference?: string;
+      walletId?: number;
+      actorUserId: number;
+      idempotencyKey?: string;
+    },
+  ): Promise<LedgerTransactionWithLines> {
+    if (!(params.amount > 0)) {
+      apiBadRequest(LedgerCodes.positiveAmount);
+    }
+    const reference = params.reference?.trim() || undefined;
+    if (params.method !== 'wallet' && !reference) {
+      apiBadRequest(LedgerCodes.salePaymentReferenceRequired);
+    }
+
+    const revenue = await this.resolveSystemAccount(tx, BIKE_SALES_ACCOUNT_CODE);
+    if (revenue.currency !== params.currency) {
+      apiBadRequest(LedgerCodes.salePaymentCurrencyMismatch);
+    }
+
+    const description = `Payment for sale ${params.saleNumber}`;
+
+    if (params.method === 'wallet') {
+      const wallet = params.walletId != null ? await tx.orm.public.Wallet.first({ id: params.walletId }) : null;
+      if (!wallet) {
+        throw new NotFoundException('Owner wallet not found');
+      }
+      if (wallet.currency !== params.currency) {
+        apiBadRequest(LedgerCodes.salePaymentCurrencyMismatch);
+      }
+      // Early, friendly failure; the authoritative check is the locked balance update in postTransaction.
+      this.assertWalletSolvent(wallet, params.amount);
+      return this.postTransaction(tx, {
+        kind: 'bike_sale_payment',
+        walletId: wallet.id,
+        externalReference: reference,
+        idempotencyKey: params.idempotencyKey,
+        actorUserId: params.actorUserId,
+        description,
+        lines: [
+          { direction: 'debit', amount: params.amount, walletId: wallet.id },
+          { direction: 'credit', amount: params.amount, revenueAccountId: revenue.id },
+        ],
+      });
+    }
+
+    const collections = await this.resolveSystemAccount(tx, BIKE_SALES_COLLECTIONS_ACCOUNT_CODE);
+    return this.postTransaction(tx, {
+      kind: 'bike_sale_payment',
+      fundingMethod: params.method,
+      externalReference: reference,
+      idempotencyKey: params.idempotencyKey,
+      actorUserId: params.actorUserId,
+      description,
+      lines: [
+        { direction: 'debit', amount: params.amount, revenueAccountId: collections.id },
+        { direction: 'credit', amount: params.amount, revenueAccountId: revenue.id },
+      ],
+    });
+  }
+
+  /** Reverses one sale payment line for line: money goes back where it came from. */
+  async refundSalePaymentInTx(
+    tx: LedgerTx,
+    params: { paymentLedgerTransactionId: number; actorUserId: number; reason?: string },
+  ): Promise<LedgerTransactionWithLines> {
+    const payment = await tx.orm.public.LedgerTransaction.include('lines').first({
+      id: params.paymentLedgerTransactionId,
+    });
+    if (!payment || payment.kind !== 'bike_sale_payment') {
+      apiBadRequest(LedgerCodes.refundExceedsCapture);
+    }
+
+    const lines: LedgerLineInput[] = payment.lines.map((line) => ({
+      direction: line.direction === 'debit' ? 'credit' : 'debit',
+      amount: Number(line.amount),
+      walletId: line.walletId ?? undefined,
+      revenueAccountId: line.revenueAccountId ?? undefined,
+    }));
+
+    return this.postTransaction(tx, {
+      kind: 'bike_sale_refund',
+      walletId: payment.walletId ?? undefined,
+      idempotencyKey: `sale-refund:${payment.id}`,
+      externalReference: `refund-of-${payment.id}`,
+      actorUserId: params.actorUserId,
+      description: params.reason ?? `Refund of ${payment.description ?? `payment ${payment.id}`}`,
+      lines,
+    });
   }
 
   /** Moves a wallet's remaining balance to `forfeited_balances` (account erasure with acknowledged forfeiture). */

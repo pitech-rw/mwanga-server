@@ -3,8 +3,7 @@ import { apiBadRequest } from '../errors/api-error.js';
 import { BATTERY_STATUS_IN_STOCK } from '../batteries/battery-status.js';
 import { bikeStatusForAssignment } from '../bikes/bike-status.js';
 import { assertActiveWarehouse } from '../warehouses/default-warehouse.js';
-import { BatteriesCodes, BikesCodes, InventoryCodes } from '../errors/codes.js';
-import { assertRiderBelongsToOwner } from '../fleet/fleet-rules.js';
+import { InventoryCodes } from '../errors/codes.js';
 import type { ReadScopeContext } from '../auth/read-scope.js';
 import { isUnrestrictedRead } from '../auth/read-scope.js';
 import { BatteriesService } from '../batteries/batteries.service.js';
@@ -20,12 +19,12 @@ import type {
 } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import {
+  type InventoryTx,
   assertBikeMayReturnToWarehouse,
   batteryBelongsInInventory,
   ensureInventoryItem,
   syncBikeInventory,
 } from './inventory-lifecycle.js';
-import { assertUserActiveForAssignment } from '../users/assert-user-active.js';
 import { IssueInventoryBatteryBikeDto } from './issue-inventory-battery-bike.dto.js';
 import { IssueInventoryBatteryStationDto } from './issue-inventory-battery-station.dto.js';
 import { IssueInventoryBikeDto } from './issue-inventory-bike.dto.js';
@@ -331,67 +330,62 @@ export class InventoryService {
     }
   }
 
-  async issueBike(id: number, data: IssueInventoryBikeDto, ctx: ReadScopeContext): Promise<BikeReadView> {
+  /**
+   * Stock bikes are no longer issued to owners directly: they leave stock through a sale's handover
+   * (`POST /sales/:id/handover`), which records who bought the bike and what was paid.
+   */
+  async issueBike(id: number, _data: IssueInventoryBikeDto, ctx: ReadScopeContext): Promise<BikeReadView> {
     const item = await this.findOne(id, ctx);
     if (item.kind !== 'bike' || item.bikeId == null) {
       apiBadRequest(InventoryCodes.notBike);
     }
+    apiBadRequest(InventoryCodes.bikeIssueRequiresSale);
+  }
 
-    const owner = await this.prisma.db.orm.public.Owner.first({ id: data.ownerId });
-    if (!owner) {
-      apiBadRequest(InventoryCodes.ownerNotFound, { params: { ownerId: data.ownerId } });
-    }
+  /**
+   * Issues a stock bike to its buyer inside the caller's transaction: owner, pack and rider land
+   * together, or not at all. The `issue_to_owner` movement carries `saleId`.
+   * Callers validate the owner, rider and pack first (see SalesService.handover).
+   */
+  async issueBikeToOwnerInTx(
+    tx: InventoryTx,
+    params: {
+      bikeId: number;
+      ownerId: number;
+      batteryId: number;
+      userId: number | null;
+      actorUserId: number;
+      saleId: number;
+    },
+  ): Promise<void> {
+    const { bikeId, ownerId, batteryId, userId, actorUserId, saleId } = params;
 
-    if (data.userId != null) {
-      await assertRiderBelongsToOwner(this.prisma, data.userId, data.ownerId);
-      // A rider needs a pack on the bike, and a warehouse bike cannot hold one: the pack is issued with it.
-      if (data.batteryId == null) {
-        apiBadRequest(BikesCodes.riderRequiresBattery);
-      }
-      await assertUserActiveForAssignment(this.prisma, data.userId);
-    }
-
-    if (data.batteryId == null) {
-      return this.bikesService.update(item.bikeId, { ownerId: data.ownerId }, ctx);
-    }
-
-    const batteryItem = await this.itemQuery().first({ batteryId: data.batteryId });
+    const batteryItem = await tx.orm.public.InventoryItem.first({ batteryId });
     if (!batteryItem) {
       apiBadRequest(InventoryCodes.batteryNotInStock);
     }
-    await this.findOne(batteryItem.id, ctx);
 
-    const bikeId = item.bikeId;
-    const batteryId = data.batteryId;
-    const { ownerId, userId } = data;
-    const actorUserId = ctx.user.sub;
-
-    // Owner, pack and rider land together, or not at all.
-    await this.prisma.db.transaction(async (tx) => {
-      const owned = await tx.orm.public.Bike.where({ id: bikeId }).update({
-        ownerId,
-        status: bikeStatusForAssignment({ ownerId, userId: null }),
-      });
-      if (!owned) {
-        throw new NotFoundException(`Bike with id ${bikeId} not found`);
-      }
-      await syncBikeInventory(tx, owned, actorUserId);
-
-      await this.batteriesService.attachToBikeInTx(tx, batteryId, bikeId);
-
-      if (userId != null) {
-        await this.bikesService.releaseRiderFromOtherBike(tx, userId, bikeId);
-        const ridden = await tx.orm.public.Bike.where({ id: bikeId }).update({
-          userId,
-          status: bikeStatusForAssignment({ ownerId, userId }),
-        });
-        if (ridden) {
-          await syncBikeInventory(tx, ridden, actorUserId);
-        }
-      }
+    const owned = await tx.orm.public.Bike.where({ id: bikeId }).update({
+      ownerId,
+      status: bikeStatusForAssignment({ ownerId, userId: null }),
     });
+    if (!owned) {
+      throw new NotFoundException(`Bike with id ${bikeId} not found`);
+    }
+    await syncBikeInventory(tx, owned, actorUserId, { saleId });
 
-    return this.bikesService.findOne(bikeId, ctx);
+    await this.batteriesService.attachToBikeInTx(tx, batteryId, bikeId);
+
+    if (userId != null) {
+      await this.bikesService.releaseRiderFromOtherBike(tx, userId, bikeId);
+      const ridden = await tx.orm.public.Bike.where({ id: bikeId }).update({
+        userId,
+        status: bikeStatusForAssignment({ ownerId, userId }),
+      });
+      if (ridden) {
+        await syncBikeInventory(tx, ridden, actorUserId, { saleId });
+      }
+    }
   }
 
   async issueBatteryToStation(
@@ -508,6 +502,13 @@ export class InventoryService {
     const item = await this.findOne(id, ctx);
 
     await this.prisma.db.transaction(async (tx) => {
+      if (item.kind === 'bike' && item.bikeId != null) {
+        // Sale history (and its FK) must survive: a sold or reserved bike cannot be written off here.
+        const sale = await tx.orm.public.Sale.where({ bikeId: item.bikeId }).first();
+        if (sale) {
+          apiBadRequest(InventoryCodes.bikeHasSales, { params: { saleNumber: sale.saleNumber } });
+        }
+      }
       await tx.orm.public.InventoryMovement.where({ inventoryItemId: id }).delete();
       await tx.orm.public.InventoryItem.where({ id }).delete();
 

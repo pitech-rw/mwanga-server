@@ -107,6 +107,7 @@ export async function clearInventoryItem(
   movementKind: InventoryMovementKind,
   actorUserId?: number,
   details?: string,
+  saleId?: number,
 ): Promise<void> {
   const item =
     kind === 'bike'
@@ -125,15 +126,47 @@ export async function clearInventoryItem(
     batteryId: item.batteryId,
     actorUserId,
     details,
+    saleId,
   });
 
   await tx.orm.public.InventoryItem.where({ id: item.id }).delete();
+}
+
+/**
+ * Stock bikes reach owners only through a sale's handover (`saleId`), whichever endpoint moves them,
+ * and a bike held by an open sale may not leave stock any other way.
+ */
+async function assertBikeMayLeaveStock(
+  tx: InventoryTx,
+  bikeId: number,
+  movementKind: InventoryMovementKind,
+  saleId: number | undefined,
+): Promise<void> {
+  if (saleId != null) {
+    return;
+  }
+  const inStock = await tx.orm.public.InventoryItem.first({ bikeId });
+  if (!inStock) {
+    return;
+  }
+  if (movementKind === 'issue_to_owner') {
+    apiBadRequest(InventoryCodes.bikeIssueRequiresSale);
+  }
+  await assertBikeNotHeldBySale(tx, bikeId);
+}
+
+export async function assertBikeNotHeldBySale(tx: InventoryTx, bikeId: number): Promise<void> {
+  const held = await tx.orm.public.Sale.where({ bikeId, status: 'reserved' }).first();
+  if (held) {
+    apiBadRequest(InventoryCodes.bikeHeldBySale, { params: { saleNumber: held.saleNumber } });
+  }
 }
 
 export async function syncBikeInventory(
   tx: InventoryTx,
   bike: BikeInventoryShape,
   actorUserId?: number,
+  options?: { saleId?: number },
 ): Promise<void> {
   if (bikeBelongsInInventory(bike)) {
     assertBikeWarehouseEligible(bike);
@@ -143,7 +176,8 @@ export async function syncBikeInventory(
 
   const movementKind: InventoryMovementKind =
     bike.ownerId != null ? 'issue_to_owner' : 'adjust';
-  await clearInventoryItem(tx, 'bike', bike.id, movementKind, actorUserId);
+  await assertBikeMayLeaveStock(tx, bike.id, movementKind, options?.saleId);
+  await clearInventoryItem(tx, 'bike', bike.id, movementKind, actorUserId, undefined, options?.saleId);
 }
 
 export async function syncBatteryInventory(

@@ -17,6 +17,27 @@ export function assertMayManageAdminAccount(ctx: ReadScopeContext | undefined, t
   }
 }
 
+/** Account types a sales manager may create or edit: buyers and their riders, never staff. */
+const SALES_MANAGER_MANAGEABLE_TYPES = new Set(['owner', 'rider']);
+
+/**
+ * users:write is granted to sales managers only so they can open the portal account of a buyer
+ * (an owner who may also ride). Without this, they could create or promote staff accounts.
+ *
+ * @param types every account type the action touches (current and requested).
+ */
+export function assertMayManageUserTypes(
+  ctx: ReadScopeContext | undefined,
+  types: readonly (string | undefined)[],
+): void {
+  if (!ctx || ctx.isAdminBypass || ctx.user.type !== 'sales_manager') {
+    return;
+  }
+  if (types.some((type) => type !== undefined && !SALES_MANAGER_MANAGEABLE_TYPES.has(type))) {
+    apiError(UsersCodes.customerAccountsOnly, { status: HttpStatus.FORBIDDEN });
+  }
+}
+
 /**
  * Nobody may change their own account type (e.g. office promoting themselves to office_manager); another
  * user with users:write has to do it. Re-sending the current type is not a change.

@@ -203,29 +203,27 @@ describe.sequential('LedgerService (integration)', { timeout: 120_000 }, () => {
       ),
     ).rejects.toBeInstanceOf(HttpException);
 
+    const cashReceipt = uniq('receipt');
     const cash = await db.transaction((tx) =>
       ledger.creditFloatInTx(tx, {
         walletId: wallet.id,
         companyAccountId,
         amount: 3,
         fundingMethod: 'cash',
-        externalReference: uniq('ignored'),
+        externalReference: cashReceipt,
       }),
     );
     expect(cash.fundingMethod).toBe('cash');
-    expect(cash.externalReference).toBeNull();
+    expect(cash.externalReference).toBe(cashReceipt);
     expect(cash.payerPhone).toBeNull();
 
-    const cashAgain = await db.transaction((tx) =>
-      ledger.creditFloatInTx(tx, {
-        walletId: wallet.id,
-        companyAccountId,
-        amount: 2,
-        fundingMethod: 'cash',
-      }),
-    );
-    expect(cashAgain.externalReference).toBeNull();
-    expect(await balanceOf(wallet.id)).toBe(20);
+    // Cash needs its receipt number like any other proof of payment.
+    await expect(
+      db.transaction((tx) =>
+        ledger.creditFloatInTx(tx, { walletId: wallet.id, companyAccountId, amount: 2, fundingMethod: 'cash' }),
+      ),
+    ).rejects.toBeInstanceOf(HttpException);
+    expect(await balanceOf(wallet.id)).toBe(18);
   });
 
   it('rejects a duplicate externalReference', async () => {

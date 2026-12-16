@@ -41,5 +41,11 @@ export const PROMO_EXPENSE_ACCOUNT_CODE = 'promo_expense';
 /** Output VAT collected inside swap fees, owed to the tax authority. */
 export const TAX_PAYABLE_ACCOUNT_CODE = 'tax_payable';
 
+/** Bike sale payments (cash basis: recognised as each payment is received). */
+export const BIKE_SALES_ACCOUNT_CODE = 'bike_sales';
+
+/** Cash, mobile-money and bank payments collected against bike sales, pending banking. */
+export const BIKE_SALES_COLLECTIONS_ACCOUNT_CODE = 'bike_sales_collections';
+
 /** Balances released from erased accounts. */
 export const FORFEITED_BALANCES_ACCOUNT_CODE = 'forfeited_balances';

@@ -101,6 +101,12 @@ export const PERMISSIONS = {
     write: 'inventory:write',
     delete: 'inventory:delete',
   },
+  sales: {
+    read: 'sales:read',
+    write: 'sales:write',
+    handover: 'sales:handover',
+    cancel: 'sales:cancel',
+  },
 } as const;
 
 export type PermissionName =
@@ -121,7 +127,8 @@ export type PermissionName =
   | (typeof PERMISSIONS.swaps)[keyof typeof PERMISSIONS.swaps]
   | (typeof PERMISSIONS.violations)[keyof typeof PERMISSIONS.violations]
   | (typeof PERMISSIONS.incidents)[keyof typeof PERMISSIONS.incidents]
-  | (typeof PERMISSIONS.inventory)[keyof typeof PERMISSIONS.inventory];
+  | (typeof PERMISSIONS.inventory)[keyof typeof PERMISSIONS.inventory]
+  | (typeof PERMISSIONS.sales)[keyof typeof PERMISSIONS.sales];
 
 const readPermissions = [
   PERMISSIONS.users.read,
@@ -140,6 +147,7 @@ const readPermissions = [
   PERMISSIONS.violations.read,
   PERMISSIONS.incidents.read,
   PERMISSIONS.inventory.read,
+  PERMISSIONS.sales.read,
 ] as const;
 
 const crmWritePermissions = [
@@ -197,6 +205,32 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     PERMISSIONS.violations.delete,
     PERMISSIONS.incidents.review,
     PERMISSIONS.inventory.delete,
+    PERMISSIONS.sales.write,
+    PERMISSIONS.sales.handover,
+    PERMISSIONS.sales.cancel,
+  ],
+
+  /**
+   * Records bike sales to owners, takes sale payments, and hands bikes over from warehouse stock.
+   * users:write is limited to owner/rider accounts (users/admin-account-guard.ts) so a buyer who
+   * rides can get a portal account.
+   */
+  sales_manager: [
+    PERMISSIONS.sales.read,
+    PERMISSIONS.sales.write,
+    PERMISSIONS.sales.handover,
+    PERMISSIONS.sales.cancel,
+    PERMISSIONS.owners.read,
+    PERMISSIONS.owners.write,
+    PERMISSIONS.users.read,
+    PERMISSIONS.users.write,
+    PERMISSIONS.riders.read,
+    PERMISSIONS.riders.write,
+    PERMISSIONS.bikes.read,
+    PERMISSIONS.batteries.read,
+    PERMISSIONS.inventory.read,
+    PERMISSIONS.warehouses.read,
+    PERMISSIONS.wallets.read,
   ],
 
   /** Station swap executive app */
@@ -243,12 +277,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     PERMISSIONS.stations.read,
   ],
 
-  /** Fleet proprietor portal: fleet wallet, bikes, fleet riders (scoped in services). */
+  /** Fleet proprietor portal: fleet wallet, bikes, fleet riders, own purchases (scoped in services). */
   owner: [
     PERMISSIONS.owners.read,
     PERMISSIONS.bikes.read,
     PERMISSIONS.wallets.read,
     PERMISSIONS.riders.read,
+    PERMISSIONS.sales.read,
   ],
 
   /** Read-only dashboard / audit */

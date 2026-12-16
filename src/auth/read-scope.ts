@@ -11,6 +11,7 @@ const UNRESTRICTED_READ_USER_TYPES = new Set<UserType>([
   'admin',
   'office',
   'office_manager',
+  'sales_manager',
   'viewer',
 ]);
 
@@ -245,6 +246,19 @@ export function denyOrNotFoundForScopedRead(
     throw new NotFoundException('Resource not found');
   }
   throw new ForbiddenException('You may not read this resource');
+}
+
+/** Sales: back office sees all; an owner sees the sales made to their fleet. */
+export type SaleReadScope = { mode: 'unrestricted' } | { mode: 'owner'; userId: number };
+
+export function saleReadScope(ctx: ReadScopeContext): SaleReadScope {
+  if (isUnrestrictedRead(ctx)) {
+    return { mode: 'unrestricted' };
+  }
+  if (ctx.user.type === 'owner') {
+    return { mode: 'owner', userId: ctx.user.sub };
+  }
+  throw new ForbiddenException('Insufficient scope to read sales');
 }
 
 export function assertCanReadRoles(ctx: ReadScopeContext): void {

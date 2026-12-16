@@ -122,7 +122,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Request GDPR-style account erasure',
     description:
-      'Admin, office, office_manager, and swapper accounts enter pending_approval until an admin approves. Rider, owner, agent, and viewer accounts confirm with POST /auth/erasure-request/confirm (immediate erasure).',
+      'Admin, office, office_manager, sales_manager, and swapper accounts enter pending_approval until an admin approves. Rider, owner, agent, and viewer accounts confirm with POST /auth/erasure-request/confirm (immediate erasure).',
   })
   @ApiOkResponse({ description: 'Created or updated erasure request' })
   createErasureRequest(

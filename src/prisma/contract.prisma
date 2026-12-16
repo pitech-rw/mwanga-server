@@ -248,9 +248,9 @@ model Agent {
 
 model Bike {
   id               Int      @id @default(autoincrement())
-  plateNumber      String   @unique
+  plateNumber      String?  @unique
   chassisNumber    String?  @unique
-  serialNumber     String   @unique
+  serialNumber     String?  @unique
   model            String
   image            String?
   status           BikeStatus @default(available)

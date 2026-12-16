@@ -26,7 +26,6 @@ import { PERMISSIONS } from '../auth/permission-catalog.js';
 import { RequirePermissions } from '../auth/require-permissions.decorator.js';
 import type { Battery, Bike, InventoryItemKind } from '../prisma/types.js';
 import type { InventoryItemDetail } from './inventory.service.js';
-import { IssueInventoryBatteryBikeDto } from './issue-inventory-battery-bike.dto.js';
 import { IssueInventoryBatteryStationDto } from './issue-inventory-battery-station.dto.js';
 import { IssueInventoryBikeDto } from './issue-inventory-bike.dto.js';
 import { InventoryService } from './inventory.service.js';
@@ -117,18 +116,6 @@ export class InventoryController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<import('../batteries/battery-read-view.js').BatteryReadView> {
     return this.inventoryService.issueBatteryToStation(id, body, this.readCtx(user));
-  }
-
-  @Post(':id/issue/battery/bike')
-  @RequirePermissions(PERMISSIONS.inventory.write)
-  @ApiOperation({ summary: 'Issue a warehouse battery to a bike' })
-  @ApiParam({ name: 'id', type: Number })
-  issueBatteryBike(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: IssueInventoryBatteryBikeDto,
-    @CurrentUser() user: AuthenticatedUser,
-  ): Promise<import('../batteries/battery-read-view.js').BatteryReadView> {
-    return this.inventoryService.issueBatteryToBike(id, body, this.readCtx(user));
   }
 
   @Post('return/bike/:bikeId')

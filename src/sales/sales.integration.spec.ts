@@ -36,7 +36,7 @@ describe.sequential('SalesService (integration)', { timeout: 120_000 }, () => {
   const ledger = new LedgerService(prisma);
   const bikes = new BikesService(prisma, {} as UploadsService);
   const batteries = new BatteriesService(prisma);
-  const inventory = new InventoryService(prisma, bikes, batteries);
+  const inventory = new InventoryService(prisma, bikes, batteries, {} as UploadsService);
   const sales = new SalesService(prisma, ledger, inventory);
 
   const ref = `s${Date.now()}`;
@@ -91,7 +91,7 @@ describe.sequential('SalesService (integration)', { timeout: 120_000 }, () => {
 
   async function stockBike() {
     const item = await inventory.receiveBike(
-      { warehouseId, plateNumber: uniq('plate'), serialNumber: uniq('vin'), model: 'e-moto' },
+      { warehouseId, plateNumber: uniq('plate'), chassisNumber: uniq('vin'), model: 'e-moto' },
       salesCtx.user.sub,
     );
     created.bikes.push(item.bikeId!);

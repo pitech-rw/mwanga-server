@@ -17,8 +17,8 @@ export type SwapBatterySummary = {
 
 export type SwapBikeSummary = {
   id: number;
-  plateNumber: string;
-  serialNumber: string;
+  plateNumber: string | null;
+  serialNumber: string | null;
   model: string;
 };
 

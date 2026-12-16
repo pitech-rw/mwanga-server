@@ -14,8 +14,8 @@ export type SaleRow = Sale & {
   } | null;
   bike: {
     id: number;
-    plateNumber: string;
-    serialNumber: string;
+    plateNumber: string | null;
+    serialNumber: string | null;
     chassisNumber: string | null;
     model: string;
     status: string;

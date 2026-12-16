@@ -17,7 +17,7 @@ const errorCode = (error: unknown) =>
 describe.sequential('InventoryService warehouse transfer (integration)', { timeout: 120_000 }, () => {
   const prisma = { db } as PrismaService;
   // Transfer / list / movements do not touch the bike or battery services.
-  const inventory = new InventoryService(prisma, {} as never, {} as never);
+  const inventory = new InventoryService(prisma, {} as never, {} as never, {} as never);
   const ref = `t${Date.now()}`;
   let seq = 0;
   const uniq = (label: string) => `${ref}-${label}-${++seq}`;

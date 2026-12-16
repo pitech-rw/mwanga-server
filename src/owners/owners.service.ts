@@ -99,9 +99,9 @@ export class OwnersService {
         if (data.bikes?.length) {
           for (const bike of data.bikes) {
             await tx.orm.public.Bike.create({
-              plateNumber: bike.plateNumber,
+              plateNumber: bike.plateNumber ?? null,
               chassisNumber: bike.chassisNumber,
-              serialNumber: bike.serialNumber,
+              serialNumber: null,
               model: bike.model,
               status: bikeStatusForAssignment({ ownerId: owner.id, userId: null }),
               ownerId: owner.id,

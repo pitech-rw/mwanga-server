@@ -31,7 +31,10 @@ function isTestUsername(username: string): boolean {
   );
 }
 
-function isTestAssetLabel(value: string): boolean {
+function isTestAssetLabel(value: string | null): boolean {
+  if (value == null) {
+    return false;
+  }
   return INTEGRATION_ASSET.test(value) || value.includes('swapfx');
 }
 

@@ -3191,6 +3191,20 @@
                   "kind": "scalar"
                 }
               },
+              "reference": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "reversesTransactionId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "swapTransactionId": {
                 "nullable": true,
                 "type": {
@@ -3251,6 +3265,38 @@
                 },
                 "to": {
                   "model": "LedgerLine",
+                  "namespace": "public"
+                }
+              },
+              "reversedBy": {
+                "cardinality": "1:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "reversesTransactionId"
+                  ]
+                },
+                "to": {
+                  "model": "LedgerTransaction",
+                  "namespace": "public"
+                }
+              },
+              "reverses": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "reversesTransactionId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "LedgerTransaction",
                   "namespace": "public"
                 }
               },
@@ -3331,6 +3377,12 @@
                 },
                 "payerPhone": {
                   "column": "payerPhone"
+                },
+                "reference": {
+                  "column": "reference"
+                },
+                "reversesTransactionId": {
+                  "column": "reversesTransactionId"
                 },
                 "swapTransactionId": {
                   "column": "swapTransactionId"
@@ -3775,6 +3827,13 @@
                     "precision": 3
                   }
                 }
+              },
+              "year": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -3791,6 +3850,9 @@
                 },
                 "updatedAt": {
                   "column": "updatedAt"
+                },
+                "year": {
+                  "column": "year"
                 }
               },
               "namespaceId": "public",
@@ -8824,6 +8886,16 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "reference": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "reversesTransactionId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "swapTransactionId": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -8892,6 +8964,27 @@
                     "namespaceId": "public",
                     "tableName": "SwapTransaction"
                   }
+                },
+                {
+                  "index": {
+                    "unique": [
+                      "reversesTransactionId"
+                    ]
+                  },
+                  "source": {
+                    "columns": [
+                      "reversesTransactionId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "LedgerTransaction"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "LedgerTransaction"
+                  }
                 }
               ],
               "indexes": [
@@ -8928,12 +9021,22 @@
               "uniques": [
                 {
                   "columns": [
+                    "reference"
+                  ]
+                },
+                {
+                  "columns": [
                     "externalReference"
                   ]
                 },
                 {
                   "columns": [
                     "idempotencyKey"
+                  ]
+                },
+                {
+                  "columns": [
+                    "reversesTransactionId"
                   ]
                 }
               ]
@@ -9266,6 +9369,11 @@
                   "typeParams": {
                     "precision": 3
                   }
+                },
+                "year": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
                 }
               },
               "foreignKeys": [],
@@ -11422,7 +11530,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "eba9ccb69146c3c18c0b8f9c22f724cfa6e95882c1dd2c90decf8d9a35490546"
+    "storageHash": "6d82f5bbb72f6e4de8f11ea034d58b270134263fc1f1aa37d0c294370b35c896"
   },
   "execution": {
     "executionHash": "a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9",

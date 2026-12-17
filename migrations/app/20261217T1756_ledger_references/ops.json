@@ -1,0 +1,519 @@
+[
+  {
+    "id": "column.public.LedgerTransaction.reversesTransactionId",
+    "label": "Add column \"reversesTransactionId\" to \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reversesTransactionId",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reversesTransactionId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reversesTransactionId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"reversesTransactionId\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"reversesTransactionId\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD COLUMN \"reversesTransactionId\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reversesTransactionId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reversesTransactionId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"reversesTransactionId\" on \"LedgerTransaction\""
+        }
+      },
+      {
+        "description": "verify column \"reversesTransactionId\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reversesTransactionId",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.LedgerTransaction.reference",
+    "label": "Add column \"reference\" to \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reference",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reference\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reference"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"reference\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"reference\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD COLUMN \"reference\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reference\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reference"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"reference\" on \"LedgerTransaction\""
+        }
+      },
+      {
+        "description": "verify column \"reference\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reference",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.ledger_reference_backfill",
+    "label": "Give every existing ledger transaction an ltx_<ULID> reference",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "LedgerTransaction"
+      }
+    },
+    "precheck": [],
+    "postcheck": [],
+    "execute": [
+      {
+        "description": "Encode createdAt and 80 random bits as a ULID per row",
+        "sql": "WITH src AS (\n  SELECT t.\"id\",\n         floor(extract(epoch FROM t.\"createdAt\") * 1000)::bigint AS ms,\n         ('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))::bit(40)::bigint AS hi,\n         ('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))::bit(40)::bigint AS lo\n  FROM \"public\".\"LedgerTransaction\" t\n  WHERE t.\"reference\" IS NULL\n),\nenc AS (\n  SELECT src.\"id\",\n         string_agg(\n           substr('0123456789ABCDEFGHJKMNPQRSTVWXYZ', ((p.v >> (5 * (p.n - 1 - g.i))) & 31)::int + 1, 1),\n           '' ORDER BY p.ord, g.i\n         ) AS body\n  FROM src\n  CROSS JOIN LATERAL (VALUES (1, src.ms, 10), (2, src.hi, 8), (3, src.lo, 8)) AS p(ord, v, n)\n  CROSS JOIN LATERAL generate_series(0, p.n - 1) AS g(i)\n  GROUP BY src.\"id\"\n)\nUPDATE \"public\".\"LedgerTransaction\" t\nSET \"reference\" = 'ltx_' || enc.body\nFROM enc\nWHERE enc.\"id\" = t.\"id\""
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.LedgerTransaction.reference",
+    "label": "Set NOT NULL on \"LedgerTransaction\".\"reference\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reference",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reference\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reference"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"reference\" on \"LedgerTransaction\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"reference\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"LedgerTransaction\" WHERE \"reference\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "LedgerTransaction",
+            "column": "reference",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"reference\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ALTER COLUMN \"reference\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reference\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "LedgerTransaction",
+          "reference",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.ledger_external_reference_cleanup",
+    "label": "Keep only counterparty references in externalReference",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "LedgerTransaction"
+      }
+    },
+    "precheck": [],
+    "postcheck": [],
+    "execute": [
+      {
+        "description": "Turn refund-of-<id> into a link to the reversed transaction",
+        "sql": "UPDATE \"public\".\"LedgerTransaction\" t\nSET \"reversesTransactionId\" = substring(t.\"externalReference\" FROM '^refund-of-(\\d+)$')::int,\n    \"externalReference\" = NULL\nWHERE t.\"kind\" IN ('swap_refund', 'bike_sale_refund')\n  AND t.\"externalReference\" ~ '^refund-of-\\d+$'\n  AND EXISTS (\n    SELECT 1 FROM \"public\".\"LedgerTransaction\" o\n    WHERE o.\"id\" = substring(t.\"externalReference\" FROM '^refund-of-(\\d+)$')::int\n  )"
+      },
+      {
+        "description": "Drop the generated forfeit-wallet-<id>-<ms> reference",
+        "sql": "UPDATE \"public\".\"LedgerTransaction\"\nSET \"externalReference\" = NULL\nWHERE \"kind\" = 'forfeiture' AND \"externalReference\" ~ '^forfeit-wallet-\\d+-\\d+$'"
+      },
+      {
+        "description": "Point swap payment references at the ledger reference instead of LTX-<id>",
+        "sql": "UPDATE \"public\".\"SwapTransaction\" s\nSET \"paymentReference\" = lt.\"reference\"\nFROM \"public\".\"LedgerTransaction\" lt\nWHERE s.\"paymentReference\" ~ '^LTX-\\d+$'\n  AND lt.\"id\" = substring(s.\"paymentReference\" FROM '^LTX-(\\d+)$')::int"
+      }
+    ]
+  },
+  {
+    "id": "column.public.ReceiptSequence.year",
+    "label": "Add column \"year\" to \"ReceiptSequence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "year",
+        "table": "ReceiptSequence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"year\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReceiptSequence",
+          "year"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"year\" on \"ReceiptSequence\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"year\"",
+        "sql": "ALTER TABLE \"public\".\"ReceiptSequence\" ADD COLUMN \"year\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"year\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReceiptSequence",
+          "year"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"year\" on \"ReceiptSequence\""
+        }
+      },
+      {
+        "description": "verify column \"year\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ReceiptSequence",
+          "year",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.receipt_sequence_year_backfill",
+    "label": "Record the year each document counter last issued a number in",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ReceiptSequence"
+      }
+    },
+    "precheck": [],
+    "postcheck": [],
+    "execute": [
+      {
+        "description": "Year of the latest TU-/SL- number per series, else the current Kigali year",
+        "sql": "UPDATE \"public\".\"ReceiptSequence\" rs\nSET \"year\" = COALESCE(\n  CASE rs.\"id\"\n    WHEN 1 THEN (SELECT max(substring(r.\"receiptNumber\" FROM '-(\\d{4})-\\d+$')::int) FROM \"public\".\"AgentTopUpReceipt\" r)\n    WHEN 2 THEN (SELECT max(substring(s.\"saleNumber\" FROM '-(\\d{4})-\\d+$')::int) FROM \"public\".\"Sale\" s)\n  END,\n  extract(year FROM now() AT TIME ZONE 'Africa/Kigali')::int\n)\nWHERE rs.\"year\" IS NULL"
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.ReceiptSequence.year",
+    "label": "Set NOT NULL on \"ReceiptSequence\".\"year\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "year",
+        "table": "ReceiptSequence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"year\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReceiptSequence",
+          "year"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"year\" on \"ReceiptSequence\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"year\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"ReceiptSequence\" WHERE \"year\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "ReceiptSequence",
+            "column": "year",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"year\"",
+        "sql": "ALTER TABLE \"public\".\"ReceiptSequence\" ALTER COLUMN \"year\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"year\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ReceiptSequence",
+          "year",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.LedgerTransaction.LedgerTransaction_reference_key",
+    "label": "Add unique constraint on \"LedgerTransaction\" (reference)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "LedgerTransaction_reference_key",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerTransaction_reference_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_reference_key",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerTransaction_reference_key\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"LedgerTransaction_reference_key\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD CONSTRAINT \"LedgerTransaction_reference_key\" UNIQUE (\"reference\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"LedgerTransaction_reference_key\" exists on (reference)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "LedgerTransaction_reference_key",
+          "public",
+          "\"public\".\"LedgerTransaction\"",
+          "u",
+          "[\"reference\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.LedgerTransaction.LedgerTransaction_reversesTransactionId_key",
+    "label": "Add unique constraint on \"LedgerTransaction\" (reversesTransactionId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "LedgerTransaction_reversesTransactionId_key",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"LedgerTransaction_reversesTransactionId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_reversesTransactionId_key",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"LedgerTransaction_reversesTransactionId_key\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"LedgerTransaction_reversesTransactionId_key\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\" ADD CONSTRAINT \"LedgerTransaction_reversesTransactionId_key\" UNIQUE (\"reversesTransactionId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"LedgerTransaction_reversesTransactionId_key\" exists on (reversesTransactionId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "LedgerTransaction_reversesTransactionId_key",
+          "public",
+          "\"public\".\"LedgerTransaction\"",
+          "u",
+          "[\"reversesTransactionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.LedgerTransaction.LedgerTransaction_reversesTransactionId_fkey",
+    "label": "Add foreign key \"LedgerTransaction_reversesTransactionId_fkey\" on \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "LedgerTransaction_reversesTransactionId_fkey",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"LedgerTransaction_reversesTransactionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "LedgerTransaction_reversesTransactionId_fkey",
+          "public",
+          "\"public\".\"LedgerTransaction\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"LedgerTransaction_reversesTransactionId_fkey\" on \"LedgerTransaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"LedgerTransaction_reversesTransactionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"LedgerTransaction\"\nADD CONSTRAINT \"LedgerTransaction_reversesTransactionId_fkey\"\nFOREIGN KEY (\"reversesTransactionId\")\nREFERENCES \"public\".\"LedgerTransaction\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"LedgerTransaction_reversesTransactionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "LedgerTransaction_reversesTransactionId_fkey",
+          "public",
+          "\"public\".\"LedgerTransaction\"",
+          "f",
+          "[\"reversesTransactionId\"]",
+          "\"public\".\"LedgerTransaction\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

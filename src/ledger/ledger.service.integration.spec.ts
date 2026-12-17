@@ -6,6 +6,7 @@ import { db } from '../prisma/db.js';
 import { LedgerService } from './ledger.service.js';
 import { toCents } from './money.js';
 import { PrismaService } from '../prisma.service.js';
+import { LEDGER_REFERENCE_PATTERN } from './ledger-reference.js';
 import { ensureReceiptSequence, ensureSystemLedgerAccounts } from './system-accounts.js';
 
 /**
@@ -398,14 +399,19 @@ describe.sequential('LedgerService (integration)', { timeout: 120_000 }, () => {
     const swap = await createSwapRow(rider.user.id);
     const revenueBefore = await revenueOf('swap_fees');
 
-    await db.transaction((t) =>
+    const capture = await db.transaction((t) =>
       ledger.captureSwapFeeInTx(t, { walletId: rider.wallet.id, amount: 10, swapTransactionId: swap.id }),
     );
     const refund = () =>
       db.transaction((t) => ledger.refundSwapFeeInTx(t, { swapTransactionId: swap.id, actorUserId: 1 }));
 
-    const { walletBalanceAfter } = await refund();
+    const { ledgerTransaction: reversal, walletBalanceAfter } = await refund();
     expect(walletBalanceAfter).toBe(30);
+    // The refund links to the capture it reverses; externalReference stays for counterparty references.
+    expect(reversal.reversesTransactionId).toBe(capture.ledgerTransaction.id);
+    expect(reversal.externalReference).toBeNull();
+    expect(reversal.reference).toMatch(LEDGER_REFERENCE_PATTERN);
+    expect(reversal.reference).not.toBe(capture.ledgerTransaction.reference);
     expect(toCents(await revenueOf('swap_fees'))).toBe(toCents(revenueBefore));
     await expect(refund()).rejects.toBeInstanceOf(ConflictException);
     await assertWalletMatchesLedger(rider.wallet.id, 30);

@@ -6,14 +6,20 @@ export type AgentTopUpReceiptDocument = {
   receiptNumber: string;
   issuedAt: string;
   reprint: boolean;
+  /** When this duplicate was printed; set only on a reprint, never stored. */
+  reprintedAt?: string;
   merchant: {
     name: string;
     tin?: string;
     address?: string;
+    /** Absent on receipts issued before it was printed. */
+    supportPhone?: string;
   };
   agent: {
     id: number;
     name: string;
+    /** Absent on receipts issued before it was printed. */
+    phone?: string;
   };
   /** Present on `agent_rider_topup` receipts. */
   rider?: {
@@ -43,6 +49,8 @@ export type AgentTopUpReceiptDocument = {
     discountCode?: string;
   };
   ledgerTransactionId: number;
+  /** The ledger transaction's `ltx_…` reference, printed as the transaction ref. Absent on receipts issued before it existed. */
+  ledgerReference?: string;
   layout: {
     paperWidthMm: 58;
     columns: 32;

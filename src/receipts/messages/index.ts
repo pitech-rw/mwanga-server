@@ -15,10 +15,10 @@ export type ReceiptMessageCatalog = {
   walletCredit: string;
   balanceBefore: string;
   balanceAfter: string;
-  ledgerRef: string;
+  transactionRef: string;
+  support: string;
   thankYou: string;
   duplicate: string;
-  currencyLine: (currency: string) => string;
 };
 
 export function receiptMessages(locale: ReceiptLocale): ReceiptMessageCatalog {

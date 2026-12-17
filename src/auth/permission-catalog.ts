@@ -79,6 +79,10 @@ export const PERMISSIONS = {
   reconciliation: {
     read: 'reconciliation:read',
   },
+  /** Agent top-up receipts of any agent (agents read their own through `wallets:agent-topup`). */
+  receipts: {
+    read: 'receipts:read',
+  },
   swaps: {
     read: 'swaps:read',
     operate: 'swaps:operate',
@@ -124,6 +128,7 @@ export type PermissionName =
   | (typeof PERMISSIONS.wallets)[keyof typeof PERMISSIONS.wallets]
   | (typeof PERMISSIONS.companyAccounts)[keyof typeof PERMISSIONS.companyAccounts]
   | (typeof PERMISSIONS.reconciliation)[keyof typeof PERMISSIONS.reconciliation]
+  | (typeof PERMISSIONS.receipts)[keyof typeof PERMISSIONS.receipts]
   | (typeof PERMISSIONS.swaps)[keyof typeof PERMISSIONS.swaps]
   | (typeof PERMISSIONS.violations)[keyof typeof PERMISSIONS.violations]
   | (typeof PERMISSIONS.incidents)[keyof typeof PERMISSIONS.incidents]
@@ -177,7 +182,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
    * users:write lets office complete profiles while registering riders, owners and agents;
    * admin accounts stay admin-only (see users/admin-account-guard.ts).
    */
-  office: [...readPermissions, ...crmWritePermissions, PERMISSIONS.users.write],
+  office: [...readPermissions, ...crmWritePermissions, PERMISSIONS.users.write, PERMISSIONS.receipts.read],
 
   /** Office lead: user administration + destructive CRM actions */
   office_manager: [
@@ -187,6 +192,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     PERMISSIONS.companyAccounts.write,
     PERMISSIONS.companyAccounts.credit,
     PERMISSIONS.reconciliation.read,
+    PERMISSIONS.receipts.read,
     PERMISSIONS.users.read,
     PERMISSIONS.users.write,
     PERMISSIONS.roles.read,

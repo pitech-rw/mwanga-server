@@ -7,9 +7,11 @@ import { db } from '../prisma/db.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE } from '../ledger/ledger.types.js';
 import { fromCents, toCents } from '../ledger/money.js';
+import { LEDGER_REFERENCE_PATTERN } from '../ledger/ledger-reference.js';
 import { ensureReceiptSequence, ensureSystemLedgerAccounts } from '../ledger/system-accounts.js';
 import { PrismaService } from '../prisma.service.js';
 import { ReconciliationService } from '../reconciliation/reconciliation.service.js';
+import { allocateReceiptNumberInTx, documentYear } from './receipt-sequence.js';
 import { ReceiptsService } from './receipts.service.js';
 
 /** Real Postgres (DATABASE_URL). Everything is created through the real services, so reconciliation must be clean. */
@@ -76,7 +78,12 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
 
   async function agentWith(float: number) {
     const user = await mkUser('agent');
-    const agent = await db.orm.public.Agent.create({ name: 'Agent A', status: 'active', userId: user.id });
+    const agent = await db.orm.public.Agent.create({
+      name: 'Agent A',
+      phone: '+250788000111',
+      status: 'active',
+      userId: user.id,
+    });
     const wallet = await db.orm.public.Wallet.create({ agentId: agent.id, balance: '0.00', currency: DEFAULT_CURRENCY });
     await db.transaction((tx) =>
       ledger.creditFloatInTx(tx, { walletId: wallet.id, companyAccountId, amount: float, externalReference: uniq('fund') }),
@@ -119,6 +126,11 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
       expect(res.receipt?.amounts.walletCredit).toBe(100);
       expect(res.receipt?.wallet.balanceBefore).toBe(0);
       expect(res.receipt?.wallet.balanceAfter).toBe(100);
+      // Our receipt number is the counterparty reference; the entry has its own opaque one.
+      expect(res.transaction.externalReference).toBe(res.receipt?.receiptNumber);
+      expect(res.transaction.reference).toMatch(LEDGER_REFERENCE_PATTERN);
+      expect(res.receipt?.ledgerReference).toBe(res.transaction.reference);
+      expect(res.receipt?.textLines).toContain(res.transaction.reference);
       expect(await bal(r.wallet.id)).toBe(10000);
       // Commission is 2% of the 98.00 the agent collected, not of the company-funded discount.
       expect(res.commission?.amount).toBe(1.96);
@@ -257,6 +269,66 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     expect(before.rows).toEqual([]);
   });
 
+  it('viewing a receipt returns it as issued and is not counted as a reprint', async () => {
+    const a = await agentWith(500);
+    const b = await agentWith(500);
+    const r = await riderWallet();
+    const issued = (await receipts.topUpWithReceipt(params(a, r.wallet.id, 20))).receipt!;
+    const reprints = async () =>
+      (await db.orm.public.AgentTopUpReceipt.first({ receiptNumber: issued.receiptNumber }))!.reprintCount;
+
+    expect(await agents.viewMyReceipt(issued.receiptNumber, a.user.id)).toEqual(issued);
+    expect(await receipts.viewReceipt(issued.receiptNumber, { backOffice: true })).toEqual(issued);
+    expect(await reprints()).toBe(0);
+
+    // Another agent may not read it; an unknown number is a 404.
+    await expect(agents.viewMyReceipt(issued.receiptNumber, b.user.id)).rejects.toBeInstanceOf(HttpException);
+    await expect(receipts.viewReceipt(`${ref}-missing`, { backOffice: true })).rejects.toMatchObject({ status: 404 });
+
+    // The POS reprint still counts, and the printed lines carry the duplicate banner.
+    const reprinted = await agents.getReceipt(issued.receiptNumber, a.user.id, false);
+    expect(reprinted.reprint).toBe(true);
+    expect(reprinted.textLines.join('\n')).toMatch(/DUPLICAT[AE] \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/);
+    expect(issued.textLines.join('\n')).not.toMatch(/DUPLICAT[AE]/);
+    expect(await reprints()).toBe(1);
+
+    // Viewing after a reprint still shows the receipt as issued.
+    expect(await receipts.viewReceipt(issued.receiptNumber, { backOffice: true })).toEqual(issued);
+  });
+
+  it("prints the agent's phone under the agent's name", async () => {
+    const a = await agentWith(500);
+    const r = await riderWallet();
+    const { receipt } = await agents.topUp(a.user.id, { walletId: r.wallet.id, amount: 5 });
+
+    expect(receipt!.agent.phone).toBe('+250788000111');
+    const agentLine = receipt!.textLines.indexOf('Agent: Agent A');
+    expect(agentLine).toBeGreaterThan(-1);
+    expect(receipt!.textLines[agentLine + 1]).toMatch(/: \+250788000111$/);
+  });
+
+  it("back office lists one agent's receipts for a period, newest first", async () => {
+    const a = await agentWith(500);
+    const b = await agentWith(500);
+    const r = await riderWallet();
+    const first = await receipts.topUpWithReceipt(params(a, r.wallet.id, 10));
+    const second = await receipts.topUpWithReceipt(params(a, r.wallet.id, 30));
+    await receipts.topUpWithReceipt(params(b, r.wallet.id, 40));
+
+    const list = await receipts.listAgentReceiptRows(a.agent.id, {}, 500);
+    expect(list.truncated).toBe(false);
+    expect(list.rows.map((row) => row.receiptNumber)).toEqual([
+      second.receipt!.receiptNumber,
+      first.receipt!.receiptNumber,
+    ]);
+    expect(list.rows[1]).toMatchObject({ customerKind: 'rider', cashCollected: 10, commission: 0.2 });
+
+    const capped = await receipts.listAgentReceiptRows(a.agent.id, {}, 1);
+    expect(capped).toMatchObject({ truncated: true, rows: [{ receiptNumber: second.receipt!.receiptNumber }] });
+
+    expect((await receipts.listAgentReceiptRows(a.agent.id, { to: '2000-01-01T00:00:00Z' }, 500)).rows).toEqual([]);
+  });
+
   it('the finance report lists commission per agent, with zeros for idle agents', async () => {
     const a = await agentWith(500);
     const idle = await agentWith(10);
@@ -280,6 +352,25 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     expect(report.totals.commission).toBe(
       fromCents(report.agents.reduce((sum, row) => sum + toCents(row.commission), 0)),
     );
+  });
+
+  it('a document series restarts at 1 in a new year and never goes back a year', async () => {
+    // A series of its own (id and prefix unused by the app), so no real receipt number is touched.
+    const series = { id: 9000 + (Date.now() % 1000), prefix: () => 'ZZ' };
+    const thisYear = documentYear(new Date());
+    await db.orm.public.ReceiptSequence.create({ id: series.id, prefix: 'ZZ', year: thisYear - 1, lastValue: 41 });
+    try {
+      const first = await db.transaction((tx) => allocateReceiptNumberInTx(tx, new Date(), series));
+      const second = await db.transaction((tx) => allocateReceiptNumberInTx(tx, new Date(), series));
+      expect([first, second]).toEqual([`ZZ-${thisYear}-000001`, `ZZ-${thisYear}-000002`]);
+
+      const lastYear = new Date(Date.UTC(thisYear - 1, 5, 1));
+      expect(await db.transaction((tx) => allocateReceiptNumberInTx(tx, lastYear, series))).toBe(
+        `ZZ-${thisYear}-000003`,
+      );
+    } finally {
+      await db.orm.public.ReceiptSequence.where({ id: series.id }).delete();
+    }
   });
 
   it('owner top-up now issues a numbered receipt', async () => {

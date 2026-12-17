@@ -242,7 +242,7 @@ Lifecycle: `assigned → completed`, or `assigned → failed | cancelled`. A com
 2. `GET /stations/:stationId/available-batteries` — list shelf packs (`swaps:operate`).
 3. `POST /swaps/assign` — ids, serials, the tapped **`cardId`** (must be the rider's active card, else `swaps.cardUserMismatch` / `swaps.cardInactive`) and operator-read **`incomingSoc`** (0–100; not BMS). Incoming must be ≤ `SWAP_MAX_INCOMING_SOC` (default 20). The signed-in swapper is the operator and must be assigned to `stationId` (admins may pass `swapperId`). One open swap per bike/rider. The payer wallet must cover the worst-case fee (`SWAP_FULL_BATTERY_FEE × (100 − incomingSoc)/100`) or `swaps.insufficientBalanceForSwap`. Rate and incoming SOC are stored on the swap. **No wallet debit yet.**
 4. After install: `POST /swaps/:id/battery-percentage` — multipart **`file`** + **`outgoingSoc`**. Finalizes `swap.fee`; locked afterwards (admin may redo).
-5. `POST /swaps/:id/complete/completed` — blocked until step 4. In one transaction (row-locked, so parallel calls charge once): fee is debited from the payer wallet (rider wallet; owner accounts pay from the fleet wallet), `paymentReference = LTX-<ledger tx id>`, bikes/packs swap custody, pack SOC and `cycleCount` are updated. `failed` / `cancelled` release the reserved pack and charge nothing.
+5. `POST /swaps/:id/complete/completed` — blocked until step 4. In one transaction (row-locked, so parallel calls charge once): fee is debited from the payer wallet (rider wallet; owner accounts pay from the fleet wallet), `paymentReference` = the fee's ledger `reference` (`ltx_…`; `NOFEE-<swapId>` when the fee is 0), bikes/packs swap custody, pack SOC and `cycleCount` are updated. `failed` / `cancelled` release the reserved pack and charge nothing.
 6. `POST /swaps/:id/refund` (`swaps:override`) — reverses the captured fee (`swap_refund` ledger tx) and marks the swap `reversed`.
 
 `POST/PATCH /swaps` (admin) only create/edit open swap records and cannot set status or money fields; `DELETE /swaps/:id` cancels an open swap (no hard delete).
@@ -258,8 +258,20 @@ All money moves through `LedgerService.postTransaction`: balanced lines (Σdebit
 | Agent top-up (rider/owner) | `agent_topup`: agent float debit **cash collected** + `promo_expense` debit **discount** → target wallet credit **amount**. Numbered receipt for riders *and* owners. |
 | Agent commission | `agent_commission` (`agent-commission:<top-up tx id>` idempotency key, so at most one per top-up): `agent_commissions` (expense) → agent float. Posted in the same DB transaction as the top-up. Amount = `AGENT_COMMISSION_RATE_BPS` of the **cash collected** (default 200 = 2%; a company-funded discount earns nothing), rounded down to the cent, capped by `AGENT_COMMISSION_MAX` when set. Rate and amount are stored on the receipt row; the printed receipt does not show them. |
 | Swap fee | `swap_fee` (`swap-fee:<swapId>` idempotency key): wallet → `swap_fees` (+ `tax_payable` for inclusive VAT when `SWAP_FEE_VAT_RATE_BPS` > 0) |
-| Refund | `swap_refund`: reverses the capture |
+| Refund | `swap_refund`: reverses the capture (`reversesTransactionId` = the capture) |
 | Erasure with forfeited balance | `forfeiture`: wallet → `forfeited_balances` |
+
+**References.** Three different identifiers, never mixed:
+
+| Field | Example | What it is |
+|-------|---------|------------|
+| `AgentTopUpReceipt.receiptNumber`, `Sale.saleNumber` | `TU-2026-000042`, `SL-2026-000007` | Our numbered documents: one gapless counter per series (`ReceiptSequence`, row-locked in the issuing transaction) that restarts at 1 every year. The year is the calendar year in `RECEIPT_TIMEZONE`. |
+| `LedgerTransaction.reference` | `ltx_01KCPZ6E8Q7W3N5V2R4T6Y8B0D` | Every ledger entry's own id: `ltx_` + ULID. Opaque (says nothing about volume), sorts by time, never null. Printed on top-up receipts as the transaction ref and stored in a swap's `paymentReference`. |
+| `LedgerTransaction.externalReference` | `TU-2026-000042`, a MoMo or bank transaction id | The counterparty's reference: the receipt number for cash, else the payment's reference. Unique, so the same proof of payment is recorded once. Empty for entries with no counterparty (swap fees, commissions, refunds, forfeitures). |
+
+Refunds point at the entry they reverse with `reversesTransactionId` (unique, so an entry is reversed once).
+
+**Support lookup** (`receipts:read`): `GET /transactions/lookup?q=` finds one transaction from a top-up receipt number (`TU-…`), sale number (`SL-…`), ledger reference (`ltx_…`) or a recorded payment reference (MoMo, bank, cash receipt). Case does not matter for `TU`/`SL`/`ltx_`. `kind` is `topUp` (receipt, agent, customer, balances, and the next wallet entries), `sale` (open with `GET /sales/:id`) or `ledger` (any other entry, with wallet holders and its swap); unknown numbers answer 404 `lookup.notFound`.
 
 System accounts (`swap_fees`, `tax_payable`, `promo_expense`, `agent_commissions`, `forfeited_balances`, `company_float_source`) are created at boot (`RevenueAccount.kind`: revenue / expense / liability / clearing). Discounts (`TOPUP_DISCOUNT_JSON`) are company-paid: the rider pays `amount − discount`, the wallet gets `amount`. Top-up idempotency keys are scoped per agent and must repeat the same wallet + amount.
 

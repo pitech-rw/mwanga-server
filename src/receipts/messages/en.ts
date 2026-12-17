@@ -11,8 +11,8 @@ export const receiptEn = {
   walletCredit: 'Wallet credit',
   balanceBefore: 'Balance before',
   balanceAfter: 'Balance after',
-  ledgerRef: 'Ledger ref',
+  transactionRef: 'Transaction ref',
+  support: 'Support',
   thankYou: 'Thank you',
   duplicate: 'DUPLICATE',
-  currencyLine: (currency: string) => `Currency: ${currency}`,
 } as const;

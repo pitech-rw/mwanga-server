@@ -20,7 +20,10 @@ export type PostTransactionInput = {
   kind: LedgerTransactionKind;
   /** Balanced lines: at least one debit and one credit, Σdebit = Σcredit. */
   lines: readonly LedgerLineInput[];
+  /** The counterparty's reference (cash receipt number, mobile money or bank id); our own is `reference`. */
   externalReference?: string;
+  /** For a reversal: the transaction it reverses. */
+  reversesTransactionId?: number;
   fundingMethod?: FloatFundingMethod;
   payerPhone?: string;
   idempotencyKey?: string;

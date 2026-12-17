@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'eba9ccb69146c3c18c0b8f9c22f724cfa6e95882c1dd2c90decf8d9a35490546'>;
+  StorageHashBase<'6d82f5bbb72f6e4de8f11ea034d58b270134263fc1f1aa37d0c294370b35c896'>;
 export type ExecutionHash =
   ExecutionHashBase<'a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9'>;
 export type ProfileHash =
@@ -903,16 +903,27 @@ export namespace Models {
     idempotencyKey: FieldOutputTypes['public']['LedgerTransaction']['idempotencyKey'];
     kind: FieldOutputTypes['public']['LedgerTransaction']['kind'];
     payerPhone: FieldOutputTypes['public']['LedgerTransaction']['payerPhone'];
+    reference: FieldOutputTypes['public']['LedgerTransaction']['reference'];
+    reversesTransactionId: FieldOutputTypes['public']['LedgerTransaction']['reversesTransactionId'];
     swapTransactionId: FieldOutputTypes['public']['LedgerTransaction']['swapTransactionId'];
     walletId: FieldOutputTypes['public']['LedgerTransaction']['walletId'];
     actor: public_User | null;
     agentTopUpReceipt: public_AgentTopUpReceipt | null;
     lines: public_LedgerLine[];
+    reversedBy: public_LedgerTransaction | null;
+    reverses: public_LedgerTransaction | null;
     salePayment: public_SalePayment | null;
     swapTransaction: public_SwapTransaction | null;
     wallet: public_Wallet | null;
     readonly [RelationKeys]?:
-      'actor' | 'agentTopUpReceipt' | 'lines' | 'salePayment' | 'swapTransaction' | 'wallet';
+      | 'actor'
+      | 'agentTopUpReceipt'
+      | 'lines'
+      | 'reversedBy'
+      | 'reverses'
+      | 'salePayment'
+      | 'swapTransaction'
+      | 'wallet';
   };
   export type public_NfcCard = {
     createdAt: FieldOutputTypes['public']['NfcCard']['createdAt'];
@@ -959,6 +970,7 @@ export namespace Models {
     lastValue: FieldOutputTypes['public']['ReceiptSequence']['lastValue'];
     prefix: FieldOutputTypes['public']['ReceiptSequence']['prefix'];
     updatedAt: FieldOutputTypes['public']['ReceiptSequence']['updatedAt'];
+    year: FieldOutputTypes['public']['ReceiptSequence']['year'];
     readonly [RelationKeys]?: never;
   };
   export type public_RevenueAccount = {
@@ -3090,6 +3102,18 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly reference: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly reversesTransactionId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly swapTransactionId: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -3105,8 +3129,10 @@ type ContractBase = Omit<
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [
+                { readonly columns: readonly ['reference'] },
                 { readonly columns: readonly ['externalReference'] },
                 { readonly columns: readonly ['idempotencyKey'] },
+                { readonly columns: readonly ['reversesTransactionId'] },
               ];
               indexes: readonly [
                 {
@@ -3162,6 +3188,18 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'SwapTransaction';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'LedgerTransaction';
+                    readonly columns: readonly ['reversesTransactionId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'LedgerTransaction';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -3441,6 +3479,12 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly year: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
                   readonly many: false;
                 };
               };
@@ -6743,6 +6787,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly reference: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly reversesTransactionId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly swapTransactionId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -6783,6 +6835,30 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['transactionId'];
+                };
+              };
+              readonly reversedBy: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'LedgerTransaction';
+                };
+                readonly cardinality: '1:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['reversesTransactionId'];
+                };
+              };
+              readonly reverses: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'LedgerTransaction';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['reversesTransactionId'];
+                  readonly targetFields: readonly ['id'];
                 };
               };
               readonly salePayment: {
@@ -6835,6 +6911,8 @@ type ContractBase = Omit<
                 readonly idempotencyKey: { readonly column: 'idempotencyKey' };
                 readonly kind: { readonly column: 'kind' };
                 readonly payerPhone: { readonly column: 'payerPhone' };
+                readonly reference: { readonly column: 'reference' };
+                readonly reversesTransactionId: { readonly column: 'reversesTransactionId' };
                 readonly swapTransactionId: { readonly column: 'swapTransactionId' };
                 readonly walletId: { readonly column: 'walletId' };
               };
@@ -7108,6 +7186,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly year: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
             };
             readonly relations: Record<string, never>;
             readonly storage: {
@@ -7118,6 +7200,7 @@ type ContractBase = Omit<
                 readonly lastValue: { readonly column: 'lastValue' };
                 readonly prefix: { readonly column: 'prefix' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+                readonly year: { readonly column: 'year' };
               };
             };
           };

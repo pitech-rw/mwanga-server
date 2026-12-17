@@ -257,6 +257,50 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     expect(before.rows).toEqual([]);
   });
 
+  it('viewing a receipt returns it as issued and is not counted as a reprint', async () => {
+    const a = await agentWith(500);
+    const b = await agentWith(500);
+    const r = await riderWallet();
+    const issued = (await receipts.topUpWithReceipt(params(a, r.wallet.id, 20))).receipt!;
+    const reprints = async () =>
+      (await db.orm.public.AgentTopUpReceipt.first({ receiptNumber: issued.receiptNumber }))!.reprintCount;
+
+    expect(await agents.viewMyReceipt(issued.receiptNumber, a.user.id)).toEqual(issued);
+    expect(await receipts.viewReceipt(issued.receiptNumber, { backOffice: true })).toEqual(issued);
+    expect(await reprints()).toBe(0);
+
+    // Another agent may not read it; an unknown number is a 404.
+    await expect(agents.viewMyReceipt(issued.receiptNumber, b.user.id)).rejects.toBeInstanceOf(HttpException);
+    await expect(receipts.viewReceipt(`${ref}-missing`, { backOffice: true })).rejects.toMatchObject({ status: 404 });
+
+    // The POS reprint still counts.
+    const reprinted = await agents.getReceipt(issued.receiptNumber, a.user.id, false);
+    expect(reprinted.reprint).toBe(true);
+    expect(await reprints()).toBe(1);
+  });
+
+  it("back office lists one agent's receipts for a period, newest first", async () => {
+    const a = await agentWith(500);
+    const b = await agentWith(500);
+    const r = await riderWallet();
+    const first = await receipts.topUpWithReceipt(params(a, r.wallet.id, 10));
+    const second = await receipts.topUpWithReceipt(params(a, r.wallet.id, 30));
+    await receipts.topUpWithReceipt(params(b, r.wallet.id, 40));
+
+    const list = await receipts.listAgentReceiptRows(a.agent.id, {}, 500);
+    expect(list.truncated).toBe(false);
+    expect(list.rows.map((row) => row.receiptNumber)).toEqual([
+      second.receipt!.receiptNumber,
+      first.receipt!.receiptNumber,
+    ]);
+    expect(list.rows[1]).toMatchObject({ customerKind: 'rider', cashCollected: 10, commission: 0.2 });
+
+    const capped = await receipts.listAgentReceiptRows(a.agent.id, {}, 1);
+    expect(capped).toMatchObject({ truncated: true, rows: [{ receiptNumber: second.receipt!.receiptNumber }] });
+
+    expect((await receipts.listAgentReceiptRows(a.agent.id, { to: '2000-01-01T00:00:00Z' }, 500)).rows).toEqual([]);
+  });
+
   it('the finance report lists commission per agent, with zeros for idle agents', async () => {
     const a = await agentWith(500);
     const idle = await agentWith(10);

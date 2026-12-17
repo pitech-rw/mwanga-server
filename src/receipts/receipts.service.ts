@@ -1,11 +1,14 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { param } from '@prisma/orm-postgres/relational-core/expression';
 import { apiBadRequest } from '../errors/api-error.js';
 import { ReceiptCodes } from '../errors/codes.js';
 import { LedgerService } from '../ledger/ledger.service.js';
-import { toCents } from '../ledger/money.js';
+import { fromCents, toCents } from '../ledger/money.js';
 import { asNumeric } from '../prisma/errors.js';
 import type { AgentTopUpReceipt, Wallet } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
+import { INT4, rangeParams } from '../reconciliation/range-params.js';
+import type { ReconciliationRangeQueryDto } from '../reconciliation/reconciliation-range.dto.js';
 import {
   formatCommissionRate,
   quoteAgentCommission,
@@ -31,6 +34,21 @@ function isRiderWallet(wallet: Wallet): boolean {
 function isOwnerWallet(wallet: Wallet): boolean {
   return wallet.ownerId != null && wallet.userId == null && wallet.agentId == null;
 }
+
+/** One top-up receipt in a list, newest first. */
+export type AgentReceiptRow = {
+  receiptNumber: string;
+  createdAt: string;
+  customerKind: 'rider' | 'owner';
+  customerName: string;
+  cashCollected: number;
+  /** The commission rate this top-up was paid at. */
+  rateBps: number;
+  commission: number;
+};
+
+/** Who is reading a receipt: the agent who issued it, or back office (any agent's). */
+export type ReceiptViewer = { actorUserId: number } | { backOffice: true };
 
 export type RiderTopUpParams = {
   actorUserId: number;
@@ -290,6 +308,72 @@ export class ReceiptsService {
 
     const document = parseReceiptDocument(row.document);
     return { ...document, reprint: true };
+  }
+
+  /** The receipt as issued, for display. Unlike a reprint, reading it leaves `reprintCount` alone. */
+  async viewReceipt(receiptNumber: string, viewer: ReceiptViewer): Promise<AgentTopUpReceiptDocument> {
+    const row = await this.prisma.db.orm.public.AgentTopUpReceipt.first({ receiptNumber });
+    if (!row) {
+      throw new NotFoundException('Receipt not found');
+    }
+    if ('actorUserId' in viewer && row.actorUserId !== viewer.actorUserId) {
+      apiBadRequest(ReceiptCodes.receiptAccessDenied);
+    }
+    return parseReceiptDocument(row.document);
+  }
+
+  /**
+   * One agent's top-up receipts in `[from, to)`, newest first: at most `limit` rows, and `truncated`
+   * when there are more. Customer names come from the live rows, so an erased account shows its placeholder name.
+   */
+  async listAgentReceiptRows(
+    agentId: number,
+    range: ReconciliationRangeQueryDto,
+    limit: number,
+  ): Promise<{ rows: AgentReceiptRow[]; truncated: boolean }> {
+    const db = this.prisma.db;
+    const { from, to } = rangeParams(range);
+    const rows = await db.query(
+      db.raw.sql`
+        SELECT r."receiptNumber" AS "receiptNumber",
+               r."createdAt" AS "createdAt",
+               CASE WHEN r."ownerId" IS NOT NULL THEN 'owner' ELSE 'rider' END AS "customerKind",
+               COALESCE(o."name", NULLIF(TRIM(CONCAT_WS(' ', u."firstName", u."lastName")), ''), u."username", '') AS "customerName",
+               r."cashCollected" AS "cashCollected",
+               r."commissionRateBps" AS "rateBps",
+               r."commissionAmount" AS "commission"
+          FROM "public"."AgentTopUpReceipt" r
+          LEFT JOIN "public"."User" u ON u."id" = r."riderUserId"
+          LEFT JOIN "public"."Owner" o ON o."id" = r."ownerId"
+         WHERE r."agentId" = ${param(agentId, INT4)}
+           AND r."createdAt" >= ${from}
+           AND r."createdAt" < ${to}
+         ORDER BY r."id" DESC
+         LIMIT ${param(limit + 1, INT4)}`
+        .returnsRow({
+          receiptNumber: 'pg/text@1',
+          createdAt: 'pg/timestamptz-date@1',
+          customerKind: 'pg/text@1',
+          customerName: 'pg/text@1',
+          cashCollected: 'pg/numeric@1',
+          rateBps: 'pg/int4@1',
+          commission: 'pg/numeric@1',
+        })
+        .build(),
+    );
+
+    return {
+      rows: rows.slice(0, limit).map((row) => ({
+        receiptNumber: row.receiptNumber,
+        createdAt: row.createdAt.toISOString(),
+        customerKind: row.customerKind === 'owner' ? 'owner' : 'rider',
+        customerName: row.customerName,
+        cashCollected: fromCents(toCents(row.cashCollected)),
+        rateBps: row.rateBps,
+        commission: fromCents(toCents(row.commission)),
+      })),
+      truncated: rows.length > limit,
+    };
   }
 
   async listMyReceipts(actorUserId: number, limit = 50): Promise<AgentTopUpReceipt[]> {

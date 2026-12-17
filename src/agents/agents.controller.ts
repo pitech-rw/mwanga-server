@@ -95,6 +95,21 @@ export class AgentsController {
     return this.agentsService.listMyReceipts(user.sub);
   }
 
+  @Get('me/receipts/:receiptNumber')
+  @RequirePermissions(PERMISSIONS.wallets.agentTopup)
+  @ApiOperation({
+    summary: 'View one of the signed-in agent\'s top-up receipts',
+    description: 'The receipt as issued. Unlike `GET /agents/receipts/:receiptNumber`, this is not counted as a reprint.',
+  })
+  @ApiParam({ name: 'receiptNumber', type: String })
+  @ApiNotFoundResponse({ description: 'No receipt with this number' })
+  viewMyReceipt(
+    @Param('receiptNumber') receiptNumber: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<AgentTopUpReceiptDocument> {
+    return this.agentsService.viewMyReceipt(receiptNumber, user.sub);
+  }
+
   @Get('me/transactions')
   @RequirePermissions(PERMISSIONS.wallets.read)
   @ApiOperation({ summary: 'Ledger entries for top-ups performed by the signed-in agent, and their commission' })

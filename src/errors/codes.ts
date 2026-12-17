@@ -325,6 +325,10 @@ export const FleetCodes = {
   ownerWalletMissing: 'fleet.ownerWalletMissing',
 } as const;
 
+export const LookupCodes = {
+  notFound: 'lookup.notFound',
+} as const;
+
 export const PaginationCodes = {
   invalidCursor: 'pagination.invalidCursor',
 } as const;

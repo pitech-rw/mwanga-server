@@ -392,6 +392,7 @@ export class AgentsService {
       actorUserId,
       agentId: agent.id,
       agentName: agent.name,
+      agentPhone: agent.phone,
       agentWalletId: agent.wallet.id,
       targetWalletId: dto.walletId,
       amount: dto.amount,

@@ -25,6 +25,7 @@ export function readReceiptMerchantConfig() {
     name: process.env['RECEIPT_MERCHANT_NAME'] ?? 'Mwanga',
     tin: process.env['RECEIPT_MERCHANT_TIN'] ?? '',
     address: process.env['RECEIPT_MERCHANT_ADDRESS'] ?? '',
+    supportPhone: process.env['RECEIPT_SUPPORT_PHONE'] ?? '',
   };
 }
 

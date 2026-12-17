@@ -1,5 +1,5 @@
 export const receiptFr = {
-  title: 'RECU DE RECHARGE',
+  title: 'REÇU DE RECHARGE',
   receiptNo: 'N° reçu',
   date: 'Date',
   agent: 'Agent',
@@ -11,8 +11,8 @@ export const receiptFr = {
   walletCredit: 'Crédit portefeuille',
   balanceBefore: 'Solde avant',
   balanceAfter: 'Solde après',
-  ledgerRef: 'Réf. ledger',
+  transactionRef: 'Réf. transaction',
+  support: 'Assistance',
   thankYou: 'Merci',
   duplicate: 'DUPLICATA',
-  currencyLine: (currency: string) => `Devise : ${currency}`,
 } as const;

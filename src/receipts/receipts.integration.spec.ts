@@ -76,7 +76,12 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
 
   async function agentWith(float: number) {
     const user = await mkUser('agent');
-    const agent = await db.orm.public.Agent.create({ name: 'Agent A', status: 'active', userId: user.id });
+    const agent = await db.orm.public.Agent.create({
+      name: 'Agent A',
+      phone: '+250788000111',
+      status: 'active',
+      userId: user.id,
+    });
     const wallet = await db.orm.public.Wallet.create({ agentId: agent.id, balance: '0.00', currency: DEFAULT_CURRENCY });
     await db.transaction((tx) =>
       ledger.creditFloatInTx(tx, { walletId: wallet.id, companyAccountId, amount: float, externalReference: uniq('fund') }),
@@ -273,10 +278,26 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     await expect(agents.viewMyReceipt(issued.receiptNumber, b.user.id)).rejects.toBeInstanceOf(HttpException);
     await expect(receipts.viewReceipt(`${ref}-missing`, { backOffice: true })).rejects.toMatchObject({ status: 404 });
 
-    // The POS reprint still counts.
+    // The POS reprint still counts, and the printed lines carry the duplicate banner.
     const reprinted = await agents.getReceipt(issued.receiptNumber, a.user.id, false);
     expect(reprinted.reprint).toBe(true);
+    expect(reprinted.textLines.join('\n')).toMatch(/DUPLICAT[AE] \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/);
+    expect(issued.textLines.join('\n')).not.toMatch(/DUPLICAT[AE]/);
     expect(await reprints()).toBe(1);
+
+    // Viewing after a reprint still shows the receipt as issued.
+    expect(await receipts.viewReceipt(issued.receiptNumber, { backOffice: true })).toEqual(issued);
+  });
+
+  it("prints the agent's phone under the agent's name", async () => {
+    const a = await agentWith(500);
+    const r = await riderWallet();
+    const { receipt } = await agents.topUp(a.user.id, { walletId: r.wallet.id, amount: 5 });
+
+    expect(receipt!.agent.phone).toBe('+250788000111');
+    const agentLine = receipt!.textLines.indexOf('Agent: Agent A');
+    expect(agentLine).toBeGreaterThan(-1);
+    expect(receipt!.textLines[agentLine + 1]).toMatch(/: \+250788000111$/);
   });
 
   it("back office lists one agent's receipts for a period, newest first", async () => {

@@ -17,7 +17,7 @@ import {
 } from './agent-commission.js';
 import { parseReceiptLocale, readReceiptDefaultLocale } from './receipt-config.js';
 import { allocateReceiptNumberInTx } from './receipt-sequence.js';
-import { buildTopUpReceiptDocument } from './top-up-receipt.builder.js';
+import { buildTopUpReceiptDocument, reprintTopUpReceiptDocument } from './top-up-receipt.builder.js';
 import { quoteTopUp } from './top-up-pricing.js';
 import {
   parseReceiptDocument,
@@ -54,6 +54,8 @@ export type RiderTopUpParams = {
   actorUserId: number;
   agentId: number;
   agentName: string;
+  /** Printed under the agent's name; `null` or absent leaves the line out. */
+  agentPhone?: string | null;
   agentWalletId: number;
   targetWalletId: number;
   /** Wallet credit. A discount code lowers the cash the agent collects, not the credit. */
@@ -236,7 +238,7 @@ export class ReceiptsService {
         receiptNumber,
         issuedAt: transaction.createdAt ?? issuedAt,
         locale,
-        agent: { id: params.agentId, name: params.agentName },
+        agent: { id: params.agentId, name: params.agentName, phone: params.agentPhone },
         ...holder,
         wallet: {
           id: target.id,
@@ -306,8 +308,7 @@ export class ReceiptsService {
       reprintCount: row.reprintCount + 1,
     });
 
-    const document = parseReceiptDocument(row.document);
-    return { ...document, reprint: true };
+    return reprintTopUpReceiptDocument(parseReceiptDocument(row.document), new Date());
   }
 
   /** The receipt as issued, for display. Unlike a reprint, reading it leaves `reprintCount` alone. */

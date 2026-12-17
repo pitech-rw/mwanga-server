@@ -28,6 +28,7 @@ export type BuildTopUpReceiptInput = {
   wallet: { id: number; currency: string; balanceBefore: number; balanceAfter: number };
   quote: TopUpQuote;
   ledgerTransactionId: number;
+  ledgerReference: string;
 };
 
 /** Everything a receipt prints from; old stored documents lack the newer optional fields. */
@@ -89,7 +90,7 @@ export function renderTopUpReceiptLines(data: TopUpReceiptData): string[] {
   lines.push(...receiptPadLine(messages.balanceAfter, money(data.wallet.balanceAfter)));
   lines.push(receiptSeparator());
 
-  lines.push(...field(messages.transactionRef, String(data.ledgerTransactionId)));
+  lines.push(...field(messages.transactionRef, data.ledgerReference ?? String(data.ledgerTransactionId)));
   if (merchant.supportPhone) {
     lines.push('', '', '', '');
     lines.push(...field(messages.support, merchant.supportPhone));
@@ -147,6 +148,7 @@ export function buildTopUpReceiptDocument(input: BuildTopUpReceiptInput): AgentT
       discountCode: input.quote.discountCode,
     },
     ledgerTransactionId: input.ledgerTransactionId,
+    ledgerReference: input.ledgerReference,
     layout: { paperWidthMm: 58, columns: RECEIPT_COLUMNS },
   };
 

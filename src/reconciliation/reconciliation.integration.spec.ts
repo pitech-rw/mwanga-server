@@ -1,6 +1,7 @@
 import '../load-env.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
+import { newLedgerReference } from '../ledger/ledger-reference.js';
 import { ensureSystemLedgerAccounts } from '../ledger/system-accounts.js';
 import { db } from '../prisma/db.js';
 import type { PrismaService } from '../prisma.service.js';
@@ -74,7 +75,7 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
       });
 
       // Balanced: wallet → company 7.00, the wallet side split over two lines.
-      const balanced = await o.LedgerTransaction.create({ kind: 'adjustment' });
+      const balanced = await o.LedgerTransaction.create({ reference: newLedgerReference(), kind: 'adjustment' });
       await o.LedgerLine.create({ transactionId: balanced.id, direction: 'debit', amount: '4.50', walletId: wallet.id });
       await o.LedgerLine.create({ transactionId: balanced.id, direction: 'debit', amount: '2.50', walletId: wallet.id });
       await o.LedgerLine.create({
@@ -84,7 +85,7 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
         companyAccountId: company.id,
       });
       // Unbalanced: one debit line only.
-      const unbalanced = await o.LedgerTransaction.create({ kind: 'adjustment' });
+      const unbalanced = await o.LedgerTransaction.create({ reference: newLedgerReference(), kind: 'adjustment' });
       await o.LedgerLine.create({ transactionId: unbalanced.id, direction: 'debit', amount: '1.23', walletId: wallet.id });
 
       const summary = await service.summary();
@@ -109,7 +110,7 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
       const wallet = await o.Wallet.create({ agentId: agent.id, balance: '62.50', currency: DEFAULT_CURRENCY });
 
       const post = async (kind: 'float_topup' | 'agent_topup' | 'adjustment', at: string, direction: 'debit' | 'credit', amount: string) => {
-        const t = await o.LedgerTransaction.create({ kind, createdAt: new Date(at), walletId: wallet.id });
+        const t = await o.LedgerTransaction.create({ reference: newLedgerReference(), kind, createdAt: new Date(at), walletId: wallet.id });
         await o.LedgerLine.create({ transactionId: t.id, direction, amount, walletId: wallet.id });
         return t;
       };
@@ -173,7 +174,7 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
       const wallet = await o.Wallet.create({ agentId: agent.id, balance: '70.60', currency: DEFAULT_CURRENCY });
 
       const post = async (kind: 'float_topup' | 'agent_topup' | 'agent_commission', direction: 'debit' | 'credit', amount: string) => {
-        const t = await o.LedgerTransaction.create({ kind, createdAt: at, walletId: wallet.id });
+        const t = await o.LedgerTransaction.create({ reference: newLedgerReference(), kind, createdAt: at, walletId: wallet.id });
         await o.LedgerLine.create({ transactionId: t.id, direction, amount, walletId: wallet.id });
         return t;
       };
@@ -238,7 +239,7 @@ describe.sequential('ReconciliationService SQL aggregates (integration)', { time
       const payer = await riderWallet(tx, '0.00');
 
       const post = async (kind: 'swap_fee' | 'swap_refund', at: string, net: string, vat: string) => {
-        const t = await o.LedgerTransaction.create({ kind, createdAt: new Date(at) });
+        const t = await o.LedgerTransaction.create({ reference: newLedgerReference(), kind, createdAt: new Date(at) });
         const [toAccount, toWallet] = kind === 'swap_fee' ? (['credit', 'debit'] as const) : (['debit', 'credit'] as const);
         const gross = (Number(net) + Number(vat)).toFixed(2);
         await o.LedgerLine.create({ transactionId: t.id, direction: toWallet, amount: gross, walletId: payer.id });

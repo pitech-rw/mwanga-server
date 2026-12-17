@@ -53,7 +53,7 @@ describe.sequential('SalesService (integration)', { timeout: 120_000 }, () => {
   let warehouseId: number;
   let roleId: number;
   let salesCtx: ReadScopeContext;
-  let saleSequenceBefore = 0;
+  let saleSequenceBefore = { year: 0, lastValue: 0 };
 
   const ctxFor = (user: { id: number; username: string; type: string }): ReadScopeContext => ({
     user: { sub: user.id, username: user.username, type: user.type, roleId, stationId: null, adminBypass: false } as AuthenticatedUser,
@@ -120,7 +120,8 @@ describe.sequential('SalesService (integration)', { timeout: 120_000 }, () => {
     await db.connect({ url: process.env['DATABASE_URL']! });
     await ensureSystemLedgerAccounts(db);
     await ensureReceiptSequence(db);
-    saleSequenceBefore = (await db.orm.public.ReceiptSequence.first({ id: SALE_NUMBER_SEQUENCE.id }))!.lastValue;
+    const saleSequence = (await db.orm.public.ReceiptSequence.first({ id: SALE_NUMBER_SEQUENCE.id }))!;
+    saleSequenceBefore = { year: saleSequence.year, lastValue: saleSequence.lastValue };
     roleId = (await db.orm.public.Role.orderBy((r) => r.id.asc()).first())!.id;
     warehouseId = (await db.orm.public.Warehouse.create({ code: uniq('wh'), name: 'sales test' })).id;
     const manager = await mkUser('sales_manager');
@@ -188,7 +189,8 @@ describe.sequential('SalesService (integration)', { timeout: 120_000 }, () => {
       }
       await tx.orm.public.Warehouse.where({ id: warehouseId }).delete();
       await tx.orm.public.ReceiptSequence.where({ id: SALE_NUMBER_SEQUENCE.id }).update({
-        lastValue: saleSequenceBefore,
+        year: saleSequenceBefore.year,
+        lastValue: saleSequenceBefore.lastValue,
       });
     });
   });

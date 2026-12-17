@@ -49,6 +49,8 @@ export type AgentTopUpReceiptDocument = {
     discountCode?: string;
   };
   ledgerTransactionId: number;
+  /** The ledger transaction's `ltx_…` reference, printed as the transaction ref. Absent on receipts issued before it existed. */
+  ledgerReference?: string;
   layout: {
     paperWidthMm: 58;
     columns: 32;

@@ -7,9 +7,11 @@ import { db } from '../prisma/db.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE } from '../ledger/ledger.types.js';
 import { fromCents, toCents } from '../ledger/money.js';
+import { LEDGER_REFERENCE_PATTERN } from '../ledger/ledger-reference.js';
 import { ensureReceiptSequence, ensureSystemLedgerAccounts } from '../ledger/system-accounts.js';
 import { PrismaService } from '../prisma.service.js';
 import { ReconciliationService } from '../reconciliation/reconciliation.service.js';
+import { allocateReceiptNumberInTx, documentYear } from './receipt-sequence.js';
 import { ReceiptsService } from './receipts.service.js';
 
 /** Real Postgres (DATABASE_URL). Everything is created through the real services, so reconciliation must be clean. */
@@ -124,6 +126,11 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
       expect(res.receipt?.amounts.walletCredit).toBe(100);
       expect(res.receipt?.wallet.balanceBefore).toBe(0);
       expect(res.receipt?.wallet.balanceAfter).toBe(100);
+      // Our receipt number is the counterparty reference; the entry has its own opaque one.
+      expect(res.transaction.externalReference).toBe(res.receipt?.receiptNumber);
+      expect(res.transaction.reference).toMatch(LEDGER_REFERENCE_PATTERN);
+      expect(res.receipt?.ledgerReference).toBe(res.transaction.reference);
+      expect(res.receipt?.textLines).toContain(res.transaction.reference);
       expect(await bal(r.wallet.id)).toBe(10000);
       // Commission is 2% of the 98.00 the agent collected, not of the company-funded discount.
       expect(res.commission?.amount).toBe(1.96);
@@ -345,6 +352,25 @@ describe.sequential('Top-up receipts & reconciliation (integration)', { timeout:
     expect(report.totals.commission).toBe(
       fromCents(report.agents.reduce((sum, row) => sum + toCents(row.commission), 0)),
     );
+  });
+
+  it('a document series restarts at 1 in a new year and never goes back a year', async () => {
+    // A series of its own (id and prefix unused by the app), so no real receipt number is touched.
+    const series = { id: 9000 + (Date.now() % 1000), prefix: () => 'ZZ' };
+    const thisYear = documentYear(new Date());
+    await db.orm.public.ReceiptSequence.create({ id: series.id, prefix: 'ZZ', year: thisYear - 1, lastValue: 41 });
+    try {
+      const first = await db.transaction((tx) => allocateReceiptNumberInTx(tx, new Date(), series));
+      const second = await db.transaction((tx) => allocateReceiptNumberInTx(tx, new Date(), series));
+      expect([first, second]).toEqual([`ZZ-${thisYear}-000001`, `ZZ-${thisYear}-000002`]);
+
+      const lastYear = new Date(Date.UTC(thisYear - 1, 5, 1));
+      expect(await db.transaction((tx) => allocateReceiptNumberInTx(tx, lastYear, series))).toBe(
+        `ZZ-${thisYear}-000003`,
+      );
+    } finally {
+      await db.orm.public.ReceiptSequence.where({ id: series.id }).delete();
+    }
   });
 
   it('owner top-up now issues a numbered receipt', async () => {

@@ -248,6 +248,7 @@ export class ReceiptsService {
         },
         quote,
         ledgerTransactionId: transaction.id,
+        ledgerReference: transaction.reference,
       });
 
       await tx.orm.public.AgentTopUpReceipt.create({

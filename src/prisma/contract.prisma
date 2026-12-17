@@ -433,8 +433,13 @@ model RevenueAccount {
 model LedgerTransaction {
   id                 Int                   @id @default(autoincrement())
   kind               LedgerTransactionKind
+  /// Our own entry number, `ltx_<ULID>`: opaque, time-sortable, never null.
+  reference          String                @unique
+  /// The counterparty's reference: cash receipt number, mobile money or bank transaction id.
   externalReference  String?               @unique
   idempotencyKey     String?               @unique
+  /// For refunds: the entry this one reverses.
+  reversesTransactionId Int?               @unique
   actorUserId        Int?
   walletId           Int?
   swapTransactionId  Int?
@@ -446,6 +451,8 @@ model LedgerTransaction {
   actor            User?              @relation("LedgerActor", fields: [actorUserId], references: [id])
   wallet           Wallet?            @relation("WalletLedger", fields: [walletId], references: [id])
   swapTransaction  SwapTransaction?   @relation(fields: [swapTransactionId], references: [id])
+  reverses         LedgerTransaction? @relation("LedgerReversal", fields: [reversesTransactionId], references: [id])
+  reversedBy       LedgerTransaction? @relation("LedgerReversal")
   lines            LedgerLine[]
   agentTopUpReceipt AgentTopUpReceipt?
   salePayment      SalePayment?
@@ -599,6 +606,8 @@ model IncidentMessage {
 model ReceiptSequence {
   id        Int      @id @default(1)
   prefix    String   @default("TU")
+  /// Year of `lastValue`; the counter restarts at 1 when a document is issued in a later year.
+  year      Int
   lastValue Int      @default(0)
   updatedAt DateTime @onCreate(now()) @onUpdate(now())
 }

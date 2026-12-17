@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import type { db as Db } from '../prisma/db.js';
 import { PrismaService } from '../prisma.service.js';
-import { SALE_NUMBER_SEQUENCE, TOP_UP_RECEIPT_SEQUENCE } from '../receipts/receipt-sequence.js';
+import { documentYear, SALE_NUMBER_SEQUENCE, TOP_UP_RECEIPT_SEQUENCE } from '../receipts/receipt-sequence.js';
 import {
   AGENT_COMMISSION_EXPENSE_ACCOUNT_CODE,
   BIKE_SALES_ACCOUNT_CODE,
@@ -61,6 +61,7 @@ export async function ensureReceiptSequence(client: typeof Db): Promise<void> {
       await client.orm.public.ReceiptSequence.create({
         id: sequence.id,
         prefix: sequence.prefix(),
+        year: documentYear(new Date()),
         lastValue: 0,
       });
     }

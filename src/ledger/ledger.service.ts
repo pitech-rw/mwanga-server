@@ -5,6 +5,7 @@ import { isUniqueViolation } from '../prisma/errors.js';
 import type { LedgerTransaction, SalePaymentMethod, Wallet } from '../prisma/types.js';
 import { PrismaService } from '../prisma.service.js';
 import { signedDeltaForLine } from './ledger-balance.js';
+import { newLedgerReference } from './ledger-reference.js';
 import { centsToNumeric, fromCents, hasAtMostTwoDecimals, toCents } from './money.js';
 import type { LedgerLineInput, LedgerTransactionWithLines, PostTransactionInput } from './ledger.types.js';
 import {
@@ -231,7 +232,9 @@ export class LedgerService {
     try {
       created = await tx.orm.public.LedgerTransaction.create({
         kind: input.kind,
+        reference: newLedgerReference(),
         externalReference,
+        reversesTransactionId: input.reversesTransactionId,
         fundingMethod: input.fundingMethod,
         payerPhone,
         idempotencyKey: input.idempotencyKey,
@@ -627,7 +630,7 @@ export class LedgerService {
       walletId: capture.walletId,
       swapTransactionId: params.swapTransactionId,
       idempotencyKey: `swap-refund:${params.swapTransactionId}`,
-      externalReference: `refund-of-${capture.id}`,
+      reversesTransactionId: capture.id,
       actorUserId: params.actorUserId,
       description: params.reason ?? `Refund of swap fee for transaction ${params.swapTransactionId}`,
       lines,
@@ -737,7 +740,7 @@ export class LedgerService {
       kind: 'bike_sale_refund',
       walletId: payment.walletId ?? undefined,
       idempotencyKey: `sale-refund:${payment.id}`,
-      externalReference: `refund-of-${payment.id}`,
+      reversesTransactionId: payment.id,
       actorUserId: params.actorUserId,
       description: params.reason ?? `Refund of ${payment.description ?? `payment ${payment.id}`}`,
       lines,
@@ -762,7 +765,6 @@ export class LedgerService {
       kind: 'forfeiture',
       walletId: wallet.id,
       actorUserId: params.actorUserId,
-      externalReference: `forfeit-wallet-${wallet.id}-${Date.now()}`,
       description: params.reason,
       lines: [
         { direction: 'debit', amount: fromCents(cents), walletId: wallet.id },

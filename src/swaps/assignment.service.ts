@@ -582,7 +582,7 @@ export class AssignmentService {
           });
           paymentPatch = {
             paymentStatus: 'captured',
-            paymentReference: `LTX-${ledgerTransaction.id}`,
+            paymentReference: ledgerTransaction.reference,
             walletBalanceAfter: asNumeric(walletBalanceAfter),
           };
         } else {
@@ -653,7 +653,7 @@ export class AssignmentService {
       const updated = await tx.orm.public.SwapTransaction.where({ id: swapId }).update({
         status: 'reversed',
         paymentStatus: 'reversed',
-        paymentReference: `LTX-${ledgerTransaction.id}`,
+        paymentReference: ledgerTransaction.reference,
         walletBalanceAfter: asNumeric(walletBalanceAfter),
       });
 

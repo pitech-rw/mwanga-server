@@ -32,6 +32,7 @@ function input(overrides: Partial<BuildTopUpReceiptInput> = {}): BuildTopUpRecei
       pricingVersion: '2026-11-27',
     },
     ledgerTransactionId: 99,
+    ledgerReference: 'ltx_01KCPZ6E8Q7W3N5V2R4T6Y8B0D',
     ...overrides,
   };
 }
@@ -66,7 +67,9 @@ describe('buildTopUpReceiptDocument', () => {
     expect(document.textLines).toContain('N° reçu: TU-2026-000001');
     expect(document.textLines).toContain('Date: 27/11/2026 12:00');
     expect(document.textLines).toContain('Crédit portefeuille    50,00 USD');
-    expect(document.textLines).toContain('Réf. transaction: 99');
+    const refLine = document.textLines.indexOf('Réf. transaction:');
+    expect(document.textLines[refLine + 1]).toBe('ltx_01KCPZ6E8Q7W3N5V2R4T6Y8B0D');
+    expect(document.textLines.some((line) => line.includes(': 99'))).toBe(false);
   });
 
   it('prints English dates day-first', () => {
@@ -96,8 +99,9 @@ describe('buildTopUpReceiptDocument', () => {
     );
     const agentLine = withBoth.textLines.indexOf('Agent: Agent A');
     expect(withBoth.textLines[agentLine + 1]).toBe('Phone: +250788111111');
-    expect(withBoth.textLines.slice(-7)).toEqual([
-      'Transaction ref: 99',
+    expect(withBoth.textLines.slice(-8)).toEqual([
+      'Transaction ref:',
+      'ltx_01KCPZ6E8Q7W3N5V2R4T6Y8B0D',
       '',
       '',
       '',
@@ -232,6 +236,8 @@ describe('reprintTopUpReceiptDocument', () => {
     const duplicate = reprintTopUpReceiptDocument(stored, new Date('2026-12-17T12:05:00.000Z'));
     expect(duplicate.textLines.some((line) => line.includes('DUPLICATE'))).toBe(true);
     expect(duplicate.textLines).toContain('Customer: Jean Moto');
+    // Stored before receipts carried the ledger reference: the id is still printed.
+    expect(duplicate.textLines).toContain('Transaction ref: 100');
     expect(duplicate.textLines.some((line) => line.startsWith('Phone') || line.startsWith('Support'))).toBe(false);
   });
 });

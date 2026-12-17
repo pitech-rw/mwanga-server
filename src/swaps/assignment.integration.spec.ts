@@ -7,6 +7,7 @@ import { DEFAULT_CURRENCY } from '../config/default-currency.js';
 import { db } from '../prisma/db.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { toCents } from '../ledger/money.js';
+import { LEDGER_REFERENCE_PATTERN } from '../ledger/ledger-reference.js';
 import { ensureReceiptSequence, ensureSystemLedgerAccounts } from '../ledger/system-accounts.js';
 import { PrismaService } from '../prisma.service.js';
 import type { UploadsService } from '../uploads/uploads.service.js';
@@ -200,7 +201,9 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
 
     const ledgerRow = await db.orm.public.LedgerTransaction.first({ swapTransactionId: swapId });
     expect(done.walletBalanceAfter).toBe((10000 - toCents(expectedFee)) / 100);
-    expect(row!.paymentReference ?? ledgerRow!.id).toBeTruthy();
+    const completed = await db.orm.public.SwapTransaction.first({ id: swapId });
+    expect(completed!.paymentReference).toBe(ledgerRow!.reference);
+    expect(completed!.paymentReference).toMatch(LEDGER_REFERENCE_PATTERN);
     expect(ledgerRow!.actorUserId).toBe(s.swapper.id);
   });
 
@@ -320,8 +323,12 @@ describe.sequential('AssignmentService swap lifecycle (integration)', { timeout:
     await service.uploadBatteryPercentagePhoto(assignment.swapId, file, 90, s.actor);
     await service.completeSwap(assignment.swapId, 'completed', {}, s.actor);
 
+    const captured = await db.orm.public.SwapTransaction.first({ id: assignment.swapId });
     const reversed = await service.refundSwap(assignment.swapId, s.actor, 'wrong pack');
     expect(reversed.status).toBe('reversed');
+    const refunded = await db.orm.public.SwapTransaction.first({ id: assignment.swapId });
+    expect(refunded!.paymentReference).toMatch(LEDGER_REFERENCE_PATTERN);
+    expect(refunded!.paymentReference).not.toBe(captured!.paymentReference);
     expect(reversed.paymentStatus).toBe('reversed');
     expect(await walletBalance(s.riderWallet.id)).toBe(10000);
     expect(await revenue()).toBe(revenueBefore);

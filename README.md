@@ -66,6 +66,7 @@ Permission strings use `{resource}:{action}` and are stored on each `Role` in th
 | users, roles, bikes, cards, batteries, stations, wallets | `{resource}:read`, `:write`, `:delete` |
 | swaps | `swaps:read`, `swaps:operate` (assign + complete), `swaps:write`, `swaps:delete`, `swaps:override` (manual assignment override) |
 | incidents | `incidents:read`, `incidents:write` (swapper: open + reply), `incidents:review` (office_manager: Q&A + mark damaged / dismiss) |
+| dashboard | `dashboard:read` (Overview, Riders and Stations tabs; see [Dashboard](#dashboard) for Finance and Sales) |
 
 Default roles (bootstrap on server start when a role has **zero** permissions):
 
@@ -276,6 +277,34 @@ Refunds point at the entry they reverse with `reversesTransactionId` (unique, so
 System accounts (`swap_fees`, `tax_payable`, `promo_expense`, `agent_commissions`, `forfeited_balances`, `company_float_source`) are created at boot (`RevenueAccount.kind`: revenue / expense / liability / clearing). Discounts (`TOPUP_DISCOUNT_JSON`) are company-paid: the rider pays `amount − discount`, the wallet gets `amount`. Top-up idempotency keys are scoped per agent and must repeat the same wallet + amount.
 
 **Reconciliation** (`reconciliation:read`, granted to `office_manager`/admin): `GET /reconciliation/summary` (stored balance vs ledger per account, unbalanced transactions), `GET /reconciliation/agents/:id/statement` (float bought, cash collected vs receipts, commission earned vs receipts, float on hand), `GET /reconciliation/agent-commissions` (commission, top-ups and cash collected per agent for `[from, to)`), `GET /reconciliation/swap-revenue` (daily revenue/VAT/refunds, swaps paid without ledger entry; days are counted in `tz`, an IANA zone such as `Africa/Kigali`, default UTC). Agents see their own commission with `GET /agents/me/commissions?from&to` (totals plus one row per top-up). Re-seed role defaults (`npm run seed:permissions-dev -- --reset-defaults`) or add the permission via `PUT /roles/:id/permissions` on existing databases.
+
+## Dashboard
+
+Product performance in one place, for back office and leadership. The North Star is **completed swaps per day**: every unit of revenue comes from one, and it moves only when demand (riders with balance), supply (charged packs) and operations (a staffed station) all work. Each tab covers one branch of that tree.
+
+Every endpoint takes the Revenue page's query (`from` and `to`, ISO dates or datetimes for `[from, to)`, left out for all time; `tz`, an IANA zone such as `Africa/Kigali`, default UTC). Days are counted in `tz` and stop at now for a period still running. Sums run in Postgres; only totals and per-day rows cross the wire. A `live` block adds the state now, with follow-up lists capped at 50 rows (most recent first) beside uncapped counts. Pass `live=false` to skip it, for example when fetching the previous period for a comparison.
+
+| Endpoint | Permission | Answers |
+|----------|------------|---------|
+| `GET /dashboard/overview` | `dashboard:read`; `revenue` is `null` without `reconciliation:read` | Completed swaps per day, completion rate, active riders, SOC (and kWh) delivered, minutes from assign to complete, revenue per swap; daily and hour-of-day series. Now: ready packs, stations short of stock, stale charging, swaps open too long, open incidents |
+| `GET /dashboard/riders` | `dashboard:read` | Active riders over 1, 7 and 30 days, stickiness, sign-ups and activation, swap frequency, segments (independent, fleet, owner-rider), top-ups. Now: lapsed riders, wallets that cannot pay for a swap, idle bikes, riders without a usable card |
+| `GET /dashboard/stations` | `dashboard:read`; station revenue needs `reconciliation:read` | Per station: swaps, share, completion, p50/p90 minutes, swappers, refunds, SOC in and out, stock. Incidents per 1,000 swaps by pack model. Now: packs by status and location, SOH and cycle distribution, replacement watchlist, battery turns |
+| `GET /dashboard/finance` | `reconciliation:read` | Net revenue, VAT, refunds, revenue per active rider; top-ups with promo and commission; agent activity and receipt/ledger mismatches; bike-sale collections. Now: balances, agents short of float, ledger health, prepaid days of cover |
+| `GET /dashboard/sales` | `sales:read` and back-office read (owners get 403) | Sales booked, discount, plan mix, handovers, paid off, collections by method. Now: pipeline, PAR1/7/30 and aging, collection rate, expected collections, buyers on credit whose bike stopped swapping |
+
+**Definitions** (`src/dashboard/`):
+
+- **Completed swaps**: `completedAt` in range, including swaps refunded since (a refund keeps `completedAt`). Failed and cancelled swaps count by `failedAt` and `cancelledAt`. Completion rate = completed ÷ (completed + failed + cancelled).
+- **Active riders**: distinct riders with a completed swap. Stickiness = 1-day ÷ 30-day active riders.
+- **Revenue** comes from the Revenue page's own report (`ReconciliationService.swapRevenueDaily`), so the two always agree: fees net of VAT, minus refunds.
+- **Minimum balance**: `(100 − SWAP_MAX_INCOMING_SOC)/100 × SWAP_FULL_BATTERY_FEE`. Below it, assign turns the rider away whatever SOC their pack comes in at; `null` when the fee is not configured. The wallet checked is the one that pays: the fleet wallet for an owner-operator, else the rider's own.
+- **Battery turns**: completed swaps ÷ packs in service at stations or on bikes ÷ days. kWh figures cover only packs with `capacity` set; `kwhCoverage` gives the share.
+- **PAR N**: balance outstanding on delivered sales more than N days overdue ÷ all outstanding. Collection rate = paid ÷ due to date, from the instalment schedule in `src/sales/sale-schedule.ts`.
+- **Ledger health** (unbalanced transactions, accounts whose cached balance drifted from their lines, swaps whose payment status and fee entry disagree) reads the whole ledger, so it is on Finance only. `healthy` does not include drift: read `accountsWithDrift` beside it.
+
+Cut-offs for the follow-up lists (fewer than 2 ready packs, charging untouched for 4 h, swap open 30 min, lapsed after 7 quiet days, and so on) are in `src/dashboard/dashboard-thresholds.ts`. Every response echoes them as `thresholds`, so the web labels match what the server counted.
+
+**Rollout.** Migration `20261218T1159_dashboard_indexes` adds the indexes these queries use (swap outcome timestamps, status, rider by completion, ledger transactions by kind and date, top-up receipts by date); the `migrate` service applies it. `dashboard:read` is a default for `office`, `office_manager` and `viewer`, but bootstrap only fills roles with no permissions, so add it to those roles on existing databases with the Roles screen or `PUT /roles/:id/permissions`. That call replaces the whole list, so send the role's current permissions plus `dashboard:read`. Users then sign in again. Leaders on `viewer` accounts see money only if their role also gets `reconciliation:read`.
 
 ## Quick post-migrate check
 

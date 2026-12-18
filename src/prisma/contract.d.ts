@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'6d82f5bbb72f6e4de8f11ea034d58b270134263fc1f1aa37d0c294370b35c896'>;
+  StorageHashBase<'3d8daf7c4544ce1baea5d2a319040726d2d1f60ff2475f9816a65dc15564014f'>;
 export type ExecutionHash =
   ExecutionHashBase<'a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9'>;
 export type ProfileHash =
@@ -1582,6 +1582,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'AgentTopUpReceipt_createdAt_idx_9575dbd7';
+                  readonly prefix: 'AgentTopUpReceipt_createdAt_idx';
+                  readonly columns: readonly ['createdAt'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'AgentTopUpReceipt_ownerId_idx_e2d0c1ef';
                   readonly prefix: 'AgentTopUpReceipt_ownerId_idx';
                   readonly columns: readonly ['ownerId'];
@@ -3142,6 +3148,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'LedgerTransaction_kind_createdAt_idx_a3b548ae';
+                  readonly prefix: 'LedgerTransaction_kind_createdAt_idx';
+                  readonly columns: readonly ['kind', 'createdAt'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'LedgerTransaction_swapTransactionId_idx_64f4df5e';
                   readonly prefix: 'LedgerTransaction_swapTransactionId_idx';
                   readonly columns: readonly ['swapTransactionId'];
@@ -4297,9 +4309,27 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'SwapTransaction_cancelledAt_idx_50156873';
+                  readonly prefix: 'SwapTransaction_cancelledAt_idx';
+                  readonly columns: readonly ['cancelledAt'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'SwapTransaction_cardId_idx_c511c1e1';
                   readonly prefix: 'SwapTransaction_cardId_idx';
                   readonly columns: readonly ['cardId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'SwapTransaction_completedAt_idx_1f655b9e';
+                  readonly prefix: 'SwapTransaction_completedAt_idx';
+                  readonly columns: readonly ['completedAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'SwapTransaction_failedAt_idx_822c58f0';
+                  readonly prefix: 'SwapTransaction_failedAt_idx';
+                  readonly columns: readonly ['failedAt'];
                   readonly unique: false;
                 },
                 {
@@ -4321,9 +4351,21 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'SwapTransaction_status_idx_e98638ab';
+                  readonly prefix: 'SwapTransaction_status_idx';
+                  readonly columns: readonly ['status'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'SwapTransaction_swapperId_idx_db16cbd2';
                   readonly prefix: 'SwapTransaction_swapperId_idx';
                   readonly columns: readonly ['swapperId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'SwapTransaction_userId_completedAt_idx_97946ef5';
+                  readonly prefix: 'SwapTransaction_userId_completedAt_idx';
+                  readonly columns: readonly ['userId', 'completedAt'];
                   readonly unique: false;
                 },
                 {

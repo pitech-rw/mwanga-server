@@ -556,6 +556,11 @@ describe.sequential('Dashboard SQL aggregates (integration)', { timeout: 60_000 
       const revenuePage = await s.reconciliation.swapRevenue(query);
 
       expect(report.revenue).toMatchObject({ net: revenuePage.totals.netRevenue, captured: 1, refunded: 0, refundRate: 0 });
+      expect(report.daily).toEqual([
+        { date: '2001-01-01', netRevenue: 0, refundedRevenue: 0 },
+        { date: '2001-01-02', netRevenue: 1, refundedRevenue: 0 },
+        { date: '2001-01-03', netRevenue: 0, refundedRevenue: 0 },
+      ]);
       expect(report.topUps).toEqual({
         count: 1,
         cashCollected: 30,

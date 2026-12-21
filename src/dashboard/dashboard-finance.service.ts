@@ -7,7 +7,7 @@ import { ReconciliationService } from '../reconciliation/reconciliation.service.
 import type { DashboardQueryDto } from './dashboard-query.dto.js';
 import { INT, NUMERIC, TEXT_COL, TEXT_OR_NULL, atParam, intParam, type Db } from './dashboard-sql.js';
 import { DASHBOARD_THRESHOLDS } from './dashboard-thresholds.js';
-import { dashboardWindow, daysBefore, daysCovered, ratio, round } from './dashboard-window.js';
+import { dashboardWindow, daysBefore, daysCovered, ratio, round, seriesDates } from './dashboard-window.js';
 import { saleCollections } from './sale-collections.js';
 import { swapOutcomes } from './swap-outcomes.js';
 
@@ -102,6 +102,15 @@ export class DashboardFinanceService {
     const cash = toCents(topUps?.cash ?? 0);
     const commission = toCents(topUps?.commission ?? 0);
 
+    // Every day of the period, as on the Overview, so a chart spaces days evenly (a day with no fees is 0).
+    const revenueByDate = new Map(revenue.daily.map((day) => [day.date, day]));
+    const dates = [...new Set([...seriesDates(start, window.asOf, window.timeZone), ...revenueByDate.keys()])].sort();
+    const daily = dates.map((date) => ({
+      date,
+      netRevenue: revenueByDate.get(date)?.netRevenue ?? 0,
+      refundedRevenue: revenueByDate.get(date)?.refundedRevenue ?? 0,
+    }));
+
     const agents = agentReport.agents;
     const activeAgents = agents.filter((agent) => agent.status === 'active');
     const agentsWithTopUps = agents.filter((agent) => agent.topUps > 0).length;
@@ -127,7 +136,7 @@ export class DashboardFinanceService {
         perActiveRider: outcomes.activeRiders > 0 ? fromCents(Math.round(net / outcomes.activeRiders)) : null,
         perDay: fromCents(Math.round(net / days)),
       },
-      daily: revenue.daily.map((d) => ({ date: d.date, netRevenue: d.netRevenue, refundedRevenue: d.refundedRevenue })),
+      daily,
       topUps: {
         count: topUps?.count ?? 0,
         cashCollected: fromCents(cash),

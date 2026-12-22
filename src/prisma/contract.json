@@ -6931,6 +6931,14 @@
                 },
                 {
                   "columns": [
+                    "createdAt"
+                  ],
+                  "name": "AgentTopUpReceipt_createdAt_idx_9575dbd7",
+                  "prefix": "AgentTopUpReceipt_createdAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "ownerId"
                   ],
                   "name": "AgentTopUpReceipt_ownerId_idx_e2d0c1ef",
@@ -8998,6 +9006,15 @@
                 },
                 {
                   "columns": [
+                    "kind",
+                    "createdAt"
+                  ],
+                  "name": "LedgerTransaction_kind_createdAt_idx_a3b548ae",
+                  "prefix": "LedgerTransaction_kind_createdAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "swapTransactionId"
                   ],
                   "name": "LedgerTransaction_swapTransactionId_idx_64f4df5e",
@@ -10523,10 +10540,34 @@
                 },
                 {
                   "columns": [
+                    "cancelledAt"
+                  ],
+                  "name": "SwapTransaction_cancelledAt_idx_50156873",
+                  "prefix": "SwapTransaction_cancelledAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "cardId"
                   ],
                   "name": "SwapTransaction_cardId_idx_c511c1e1",
                   "prefix": "SwapTransaction_cardId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "completedAt"
+                  ],
+                  "name": "SwapTransaction_completedAt_idx_1f655b9e",
+                  "prefix": "SwapTransaction_completedAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "failedAt"
+                  ],
+                  "name": "SwapTransaction_failedAt_idx_822c58f0",
+                  "prefix": "SwapTransaction_failedAt_idx",
                   "unique": false
                 },
                 {
@@ -10555,10 +10596,27 @@
                 },
                 {
                   "columns": [
+                    "status"
+                  ],
+                  "name": "SwapTransaction_status_idx_e98638ab",
+                  "prefix": "SwapTransaction_status_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "swapperId"
                   ],
                   "name": "SwapTransaction_swapperId_idx_db16cbd2",
                   "prefix": "SwapTransaction_swapperId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "completedAt"
+                  ],
+                  "name": "SwapTransaction_userId_completedAt_idx_97946ef5",
+                  "prefix": "SwapTransaction_userId_completedAt_idx",
                   "unique": false
                 },
                 {
@@ -11530,7 +11588,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "6d82f5bbb72f6e4de8f11ea034d58b270134263fc1f1aa37d0c294370b35c896"
+    "storageHash": "3d8daf7c4544ce1baea5d2a319040726d2d1f60ff2475f9816a65dc15564014f"
   },
   "execution": {
     "executionHash": "a0d1f41691f0f79a18cd016640d4ee7c55916925b359758f7f459f1760a6adf9",

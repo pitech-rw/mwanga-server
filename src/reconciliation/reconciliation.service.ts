@@ -278,8 +278,17 @@ export class ReconciliationService {
     };
   }
 
-  /** Daily swap revenue in `[from, to)`; days are counted in `tz` (default UTC). */
+  /**
+   * Daily swap revenue in `[from, to)`; days are counted in `tz` (default UTC). `mismatches` covers all
+   * history, not the range.
+   */
   async swapRevenue(range: SwapRevenueQueryDto) {
+    const [report, mismatches] = await Promise.all([this.swapRevenueDaily(range), this.swapFeeMismatches()]);
+    return { ...report, mismatches };
+  }
+
+  /** `swapRevenue` without the mismatch check, so its cost follows the range rather than all history. */
+  async swapRevenueDaily(range: SwapRevenueQueryDto) {
     const timeZone = range.tz ?? 'UTC';
     const [revenue, tax] = await Promise.all([
       this.orm.RevenueAccount.where({ code: DEFAULT_REVENUE_ACCOUNT_CODE }).first(),
@@ -290,58 +299,29 @@ export class ReconciliationService {
     const taxId = param(tax?.id ?? -1, INT4);
     const { from, to } = rangeParams(range);
 
-    const [dayRows, mismatchRows] = await Promise.all([
-      this.db.query(
-        this.db.raw.sql`
-          SELECT to_char(t."createdAt" AT TIME ZONE ${param(timeZone, TEXT)}, 'YYYY-MM-DD') AS "date",
-                 t."kind"::text AS "kind",
-                 COUNT(DISTINCT t."id")::int AS "count",
-                 COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${revenueId}), 0) AS "revenue",
-                 COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${taxId}), 0) AS "vat"
-            FROM "public"."LedgerTransaction" t
-            LEFT JOIN "public"."LedgerLine" l ON l."transactionId" = t."id"
-           WHERE t."kind" IN ('swap_fee', 'swap_refund')
-             AND t."createdAt" >= ${from}
-             AND t."createdAt" < ${to}
-           GROUP BY 1, 2
-           ORDER BY 1`
-          .returnsRow({
-            date: 'pg/text@1',
-            kind: 'pg/text@1',
-            count: 'pg/int4@1',
-            revenue: 'pg/numeric@1',
-            vat: 'pg/numeric@1',
-          })
-          .build(),
-      ),
-      // Over all history, not the range: a swap marked paid with no fee transaction (or the reverse).
-      this.db.query(
-        this.db.raw.sql`
-          SELECT s."id" AS "swapId",
-                 s."status"::text AS "status",
-                 s."paymentStatus"::text AS "paymentStatus",
-                 s."fee" AS "fee",
-                 f."swapId" IS NOT NULL AS "hasFeeLedgerTransaction"
-            FROM "public"."SwapTransaction" s
-            LEFT JOIN (
-                   SELECT DISTINCT t."swapTransactionId" AS "swapId"
-                     FROM "public"."LedgerTransaction" t
-                    WHERE t."kind" = 'swap_fee' AND t."swapTransactionId" IS NOT NULL
-                 ) f ON f."swapId" = s."id"
-           WHERE ((s."paymentStatus" = 'reversed' OR (s."paymentStatus" = 'captured' AND s."fee" > 0))
-                  AND f."swapId" IS NULL)
-              OR (s."paymentStatus" = 'pending' AND f."swapId" IS NOT NULL)
-           ORDER BY s."id"`
-          .returnsRow({
-            swapId: 'pg/int4@1',
-            status: 'pg/text@1',
-            paymentStatus: 'pg/text@1',
-            fee: 'pg/numeric@1',
-            hasFeeLedgerTransaction: 'pg/bool@1',
-          })
-          .build(),
-      ),
-    ]);
+    const dayRows = await this.db.query(
+      this.db.raw.sql`
+        SELECT to_char(t."createdAt" AT TIME ZONE ${param(timeZone, TEXT)}, 'YYYY-MM-DD') AS "date",
+               t."kind"::text AS "kind",
+               COUNT(DISTINCT t."id")::int AS "count",
+               COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${revenueId}), 0) AS "revenue",
+               COALESCE(SUM(l."amount") FILTER (WHERE l."revenueAccountId" = ${taxId}), 0) AS "vat"
+          FROM "public"."LedgerTransaction" t
+          LEFT JOIN "public"."LedgerLine" l ON l."transactionId" = t."id"
+         WHERE t."kind" IN ('swap_fee', 'swap_refund')
+           AND t."createdAt" >= ${from}
+           AND t."createdAt" < ${to}
+         GROUP BY 1, 2
+         ORDER BY 1`
+        .returnsRow({
+          date: 'pg/text@1',
+          kind: 'pg/text@1',
+          count: 'pg/int4@1',
+          revenue: 'pg/numeric@1',
+          vat: 'pg/numeric@1',
+        })
+        .build(),
+    );
 
     const days = new Map<
       string,
@@ -375,14 +355,6 @@ export class ReconciliationService {
         netVat: fromCents(d.vat - d.refundedVat),
       }));
 
-    const mismatches = mismatchRows.map((row) => ({
-      swapId: row.swapId,
-      status: row.status,
-      paymentStatus: row.paymentStatus,
-      fee: Number(row.fee),
-      hasFeeLedgerTransaction: row.hasFeeLedgerTransaction,
-    }));
-
     return {
       range: rangeEcho(range),
       timeZone,
@@ -391,7 +363,44 @@ export class ReconciliationService {
         netRevenue: fromCents(daily.reduce((s, d) => s + toCents(d.netRevenue), 0)),
         netVat: fromCents(daily.reduce((s, d) => s + toCents(d.netVat), 0)),
       },
-      mismatches,
     };
+  }
+
+  /** Over all history, not a range: a swap marked paid with no fee transaction (or the reverse). */
+  async swapFeeMismatches() {
+    const rows = await this.db.query(
+      this.db.raw.sql`
+        SELECT s."id" AS "swapId",
+               s."status"::text AS "status",
+               s."paymentStatus"::text AS "paymentStatus",
+               s."fee" AS "fee",
+               f."swapId" IS NOT NULL AS "hasFeeLedgerTransaction"
+          FROM "public"."SwapTransaction" s
+          LEFT JOIN (
+                 SELECT DISTINCT t."swapTransactionId" AS "swapId"
+                   FROM "public"."LedgerTransaction" t
+                  WHERE t."kind" = 'swap_fee' AND t."swapTransactionId" IS NOT NULL
+               ) f ON f."swapId" = s."id"
+         WHERE ((s."paymentStatus" = 'reversed' OR (s."paymentStatus" = 'captured' AND s."fee" > 0))
+                AND f."swapId" IS NULL)
+            OR (s."paymentStatus" = 'pending' AND f."swapId" IS NOT NULL)
+         ORDER BY s."id"`
+        .returnsRow({
+          swapId: 'pg/int4@1',
+          status: 'pg/text@1',
+          paymentStatus: 'pg/text@1',
+          fee: 'pg/numeric@1',
+          hasFeeLedgerTransaction: 'pg/bool@1',
+        })
+        .build(),
+    );
+
+    return rows.map((row) => ({
+      swapId: row.swapId,
+      status: row.status,
+      paymentStatus: row.paymentStatus,
+      fee: Number(row.fee),
+      hasFeeLedgerTransaction: row.hasFeeLedgerTransaction,
+    }));
   }
 }

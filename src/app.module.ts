@@ -28,6 +28,7 @@ import { ErasureModule } from './erasure/erasure.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { LookupModule } from './lookup/lookup.module.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { LookupModule } from './lookup/lookup.module.js';
     ReconciliationModule,
     SalesModule,
     LookupModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [

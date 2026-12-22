@@ -456,6 +456,9 @@ model LedgerTransaction {
   lines            LedgerLine[]
   agentTopUpReceipt AgentTopUpReceipt?
   salePayment      SalePayment?
+
+  // Swap revenue per period (kind swap_fee / swap_refund over createdAt).
+  @@index([kind, createdAt])
 }
 
 model LedgerLine {
@@ -514,6 +517,15 @@ model SwapTransaction {
   ledgerTransactions LedgerTransaction[]
   auditLogs    AuditLog[]
   incidents    Incident[]
+
+  // Dashboard and report ranges: each outcome is counted by its own timestamp.
+  @@index([completedAt])
+  @@index([failedAt])
+  @@index([cancelledAt])
+  // Open swaps (initiated, assigned) are few: found without a scan.
+  @@index([status])
+  // First and last swap per rider (activation, lapsed riders).
+  @@index([userId, completedAt])
 }
 
 model BatteryReading {
@@ -651,6 +663,9 @@ model AgentTopUpReceipt {
   riderUser         User?             @relation("RiderTopUpReceipt", fields: [riderUserId], references: [id])
   owner             Owner?            @relation(fields: [ownerId], references: [id])
   wallet            Wallet            @relation(fields: [walletId], references: [id])
+
+  // Top-up totals per period across all agents.
+  @@index([createdAt])
 }
 
 enum SaleStatus {

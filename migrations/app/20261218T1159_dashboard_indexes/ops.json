@@ -1,0 +1,338 @@
+[
+  {
+    "id": "index.AgentTopUpReceipt.AgentTopUpReceipt_createdAt_idx_9575dbd7",
+    "label": "Create index \"AgentTopUpReceipt_createdAt_idx_9575dbd7\" on \"AgentTopUpReceipt\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AgentTopUpReceipt_createdAt_idx_9575dbd7",
+        "table": "AgentTopUpReceipt"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AgentTopUpReceipt_createdAt_idx_9575dbd7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AgentTopUpReceipt_createdAt_idx_9575dbd7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AgentTopUpReceipt_createdAt_idx_9575dbd7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AgentTopUpReceipt_createdAt_idx_9575dbd7\"",
+        "sql": "CREATE INDEX \"AgentTopUpReceipt_createdAt_idx_9575dbd7\" ON \"public\".\"AgentTopUpReceipt\" (\"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AgentTopUpReceipt_createdAt_idx_9575dbd7\" exists on \"AgentTopUpReceipt\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AgentTopUpReceipt_createdAt_idx_9575dbd7\"",
+          "i",
+          "I",
+          "\"public\".\"AgentTopUpReceipt\"",
+          "btree",
+          "[\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.LedgerTransaction.LedgerTransaction_kind_createdAt_idx_a3b548ae",
+    "label": "Create index \"LedgerTransaction_kind_createdAt_idx_a3b548ae\" on \"LedgerTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "LedgerTransaction_kind_createdAt_idx_a3b548ae",
+        "table": "LedgerTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"LedgerTransaction_kind_createdAt_idx_a3b548ae\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"LedgerTransaction_kind_createdAt_idx_a3b548ae\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"LedgerTransaction_kind_createdAt_idx_a3b548ae\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"LedgerTransaction_kind_createdAt_idx_a3b548ae\"",
+        "sql": "CREATE INDEX \"LedgerTransaction_kind_createdAt_idx_a3b548ae\" ON \"public\".\"LedgerTransaction\" (\"kind\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"LedgerTransaction_kind_createdAt_idx_a3b548ae\" exists on \"LedgerTransaction\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"LedgerTransaction_kind_createdAt_idx_a3b548ae\"",
+          "i",
+          "I",
+          "\"public\".\"LedgerTransaction\"",
+          "btree",
+          "[\"kind\",\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SwapTransaction.SwapTransaction_cancelledAt_idx_50156873",
+    "label": "Create index \"SwapTransaction_cancelledAt_idx_50156873\" on \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SwapTransaction_cancelledAt_idx_50156873",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SwapTransaction_cancelledAt_idx_50156873\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_cancelledAt_idx_50156873\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SwapTransaction_cancelledAt_idx_50156873\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SwapTransaction_cancelledAt_idx_50156873\"",
+        "sql": "CREATE INDEX \"SwapTransaction_cancelledAt_idx_50156873\" ON \"public\".\"SwapTransaction\" (\"cancelledAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SwapTransaction_cancelledAt_idx_50156873\" exists on \"SwapTransaction\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_cancelledAt_idx_50156873\"",
+          "i",
+          "I",
+          "\"public\".\"SwapTransaction\"",
+          "btree",
+          "[\"cancelledAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SwapTransaction.SwapTransaction_completedAt_idx_1f655b9e",
+    "label": "Create index \"SwapTransaction_completedAt_idx_1f655b9e\" on \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SwapTransaction_completedAt_idx_1f655b9e",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SwapTransaction_completedAt_idx_1f655b9e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_completedAt_idx_1f655b9e\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SwapTransaction_completedAt_idx_1f655b9e\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SwapTransaction_completedAt_idx_1f655b9e\"",
+        "sql": "CREATE INDEX \"SwapTransaction_completedAt_idx_1f655b9e\" ON \"public\".\"SwapTransaction\" (\"completedAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SwapTransaction_completedAt_idx_1f655b9e\" exists on \"SwapTransaction\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_completedAt_idx_1f655b9e\"",
+          "i",
+          "I",
+          "\"public\".\"SwapTransaction\"",
+          "btree",
+          "[\"completedAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SwapTransaction.SwapTransaction_failedAt_idx_822c58f0",
+    "label": "Create index \"SwapTransaction_failedAt_idx_822c58f0\" on \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SwapTransaction_failedAt_idx_822c58f0",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SwapTransaction_failedAt_idx_822c58f0\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_failedAt_idx_822c58f0\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SwapTransaction_failedAt_idx_822c58f0\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SwapTransaction_failedAt_idx_822c58f0\"",
+        "sql": "CREATE INDEX \"SwapTransaction_failedAt_idx_822c58f0\" ON \"public\".\"SwapTransaction\" (\"failedAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SwapTransaction_failedAt_idx_822c58f0\" exists on \"SwapTransaction\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_failedAt_idx_822c58f0\"",
+          "i",
+          "I",
+          "\"public\".\"SwapTransaction\"",
+          "btree",
+          "[\"failedAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SwapTransaction.SwapTransaction_status_idx_e98638ab",
+    "label": "Create index \"SwapTransaction_status_idx_e98638ab\" on \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SwapTransaction_status_idx_e98638ab",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SwapTransaction_status_idx_e98638ab\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_status_idx_e98638ab\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SwapTransaction_status_idx_e98638ab\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SwapTransaction_status_idx_e98638ab\"",
+        "sql": "CREATE INDEX \"SwapTransaction_status_idx_e98638ab\" ON \"public\".\"SwapTransaction\" (\"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SwapTransaction_status_idx_e98638ab\" exists on \"SwapTransaction\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_status_idx_e98638ab\"",
+          "i",
+          "I",
+          "\"public\".\"SwapTransaction\"",
+          "btree",
+          "[\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SwapTransaction.SwapTransaction_userId_completedAt_idx_97946ef5",
+    "label": "Create index \"SwapTransaction_userId_completedAt_idx_97946ef5\" on \"SwapTransaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SwapTransaction_userId_completedAt_idx_97946ef5",
+        "table": "SwapTransaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SwapTransaction_userId_completedAt_idx_97946ef5\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_userId_completedAt_idx_97946ef5\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SwapTransaction_userId_completedAt_idx_97946ef5\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SwapTransaction_userId_completedAt_idx_97946ef5\"",
+        "sql": "CREATE INDEX \"SwapTransaction_userId_completedAt_idx_97946ef5\" ON \"public\".\"SwapTransaction\" (\"userId\", \"completedAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SwapTransaction_userId_completedAt_idx_97946ef5\" exists on \"SwapTransaction\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SwapTransaction_userId_completedAt_idx_97946ef5\"",
+          "i",
+          "I",
+          "\"public\".\"SwapTransaction\"",
+          "btree",
+          "[\"userId\",\"completedAt\"]"
+        ]
+      }
+    ]
+  }
+]

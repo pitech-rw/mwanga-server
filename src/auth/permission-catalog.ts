@@ -79,6 +79,13 @@ export const PERMISSIONS = {
   reconciliation: {
     read: 'reconciliation:read',
   },
+  /**
+   * Product performance dashboard: network-wide aggregates (swaps, riders, stations, packs). Its money
+   * figures also need `reconciliation:read`, and its sales tab `sales:read` with an unrestricted read scope.
+   */
+  dashboard: {
+    read: 'dashboard:read',
+  },
   /** Agent top-up receipts of any agent (agents read their own through `wallets:agent-topup`). */
   receipts: {
     read: 'receipts:read',
@@ -128,6 +135,7 @@ export type PermissionName =
   | (typeof PERMISSIONS.wallets)[keyof typeof PERMISSIONS.wallets]
   | (typeof PERMISSIONS.companyAccounts)[keyof typeof PERMISSIONS.companyAccounts]
   | (typeof PERMISSIONS.reconciliation)[keyof typeof PERMISSIONS.reconciliation]
+  | (typeof PERMISSIONS.dashboard)[keyof typeof PERMISSIONS.dashboard]
   | (typeof PERMISSIONS.receipts)[keyof typeof PERMISSIONS.receipts]
   | (typeof PERMISSIONS.swaps)[keyof typeof PERMISSIONS.swaps]
   | (typeof PERMISSIONS.violations)[keyof typeof PERMISSIONS.violations]
@@ -153,6 +161,7 @@ const readPermissions = [
   PERMISSIONS.incidents.read,
   PERMISSIONS.inventory.read,
   PERMISSIONS.sales.read,
+  PERMISSIONS.dashboard.read,
 ] as const;
 
 const crmWritePermissions = [
